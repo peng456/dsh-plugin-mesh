@@ -78,11 +78,16 @@ is often blocked by routers — the panel's **Scan subnet** button works around 
 
 ## Security defaults — read this
 
-**Dispatch works out of the box.** Zero configuration: a machine you can reach can
-hand you a task and it runs, with no prompt. That is deliberate — working immediately
-is the point. Pairing (below) is the gate to turn on; a per-machine “did you allow
-this device?” prompt still exists in the code but is debug-only
-(`DSH_MESH_REQUIRE_APPROVAL=1`) until someone actually asks for it as a setting.
+**Dispatch works out of the box, but a stranger's first task waits for your OK.**
+By default (`requireApproval: true`) the first task from a machine you have not
+allowed is held as `needs-approval` (HTTP 202) until you allow it in the panel; after
+that it runs unprompted. For a zero-conf home LAN, set `requireApproval: false`.
+
+Separately, the sensitive peer routes — `/mesh/v1/web-url` (GUI login token),
+`/mesh/v1/diagnostics`, `/mesh/v1/tasks`, `/mesh/v1/file`, `/mesh/v1/peers` and the
+GUI tunnel — require the pairing token to match **regardless of the pairing switch**;
+only `health` and `hello` are public. So even with pairing off, a same-LAN stranger
+cannot read your GUI token or diagnostics. See [`lib/route-policy.js`](lib/route-policy.js).
 
 Discovery is intentionally public so you can see machines before deciding to talk to
 them. On an untrusted network (café, dorm, office) also turn on pairing:
