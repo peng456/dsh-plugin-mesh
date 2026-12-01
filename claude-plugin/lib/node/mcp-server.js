@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readNodeManifest } from "./manifest.js";
+import { readNodeManifestFrom } from "./manifest.js";
 import { registerWithNode, dispatchAndWait, pollTasks } from "./client.js";
 
 const argv = process.argv.slice(2);
@@ -32,11 +32,14 @@ const profile = arg("profile", "desktop");
 const kind = arg("kind", "claude-code");
 const name = arg("name", `${kind}:default`);
 const dshHome = arg("dsh-home", process.env.DSH_HOME || join(homedir(), ".dsh"));
-const meshRoot = join(dshHome, "profiles", profile, "mesh");
-
-const manifest = readNodeManifest({ meshRoot });
+const profileDir = join(dshHome, "profiles", profile);
+// 机器级优先（<DSH_HOME>/mesh/node.json），兼容 <DSH_HOME>/mesh-node.json 与
+// 旧版按 profile 写的清单 —— 一机一节点，同机所有 profile 共享同一个节点。
+const manifest = readNodeManifestFrom({ dshHome, profileDir });
 if (!manifest) {
-  process.stderr.write(`mesh MCP：找不到可用节点（manifest 缺失/过期）——${join(meshRoot, "node.json")}。请先启动 DSH Desktop。\n`);
+  process.stderr.write(
+    `mesh MCP：找不到可用节点（清单缺失/过期）——${join(dshHome, "mesh", "node.json")}。请先启动 DSH Desktop。\n`,
+  );
   process.exit(1);
 }
 const socketPath = manifest.socketPath;
@@ -98,6 +101,18 @@ const TOOLS = [
           type: "string",
           description:
             "可选：交给对端的哪个 agent（agentId 或 stableId，如 claude-code:default）；不填 = 对端默认 agent。对端版本低时会被忽略",
+        },
+        session: {
+          type: "string",
+          description: "可选：投递到对端的哪个会话（会话 id）。回执会自动回到 from_session",
+        },
+        from_session: {
+          type: "string",
+          description: "可选：本端产生这条消息的会话 id；回执会送回这里。不填用本 agent 的默认会话",
+        },
+        answers: {
+          type: "string",
+          description: "可选：在回答哪条任务（任务 id）。对端据此精确认领并把会话 id 换回来",
         },
       },
       required: ["peer", "task"],
@@ -198,6 +213,10 @@ async function handle(msg) {
           toAgent: String(args.agent ?? "").trim(),
           // 发送方元信息：对端据此知道「谁发的」；老对端忽略。
           sender: { agentType },
+          // 会话级寻址：默认把本 agent 的 stableId 当"本会话"，可显式覆盖。
+          fromSessionId: String(args.from_session ?? args.fromSession ?? stableId).trim(),
+          toSessionId: String(args.session ?? args.to_session ?? "").trim(),
+          answers: String(args.answers ?? "").trim(),
         });
         text = reply?.timedOut ? JSON.stringify(reply) : JSON.stringify(reply);
       } else if (tool === "mesh_inbox") {

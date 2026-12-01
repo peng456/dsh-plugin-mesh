@@ -8,7 +8,7 @@
  * 完整能力；现在先把注册这条自洽、可测的链路立起来（见 _selftest-uds.mjs）。
  */
 import { udsRequest } from "./uds-channel.js";
-import { readNodeManifest } from "./manifest.js";
+import { readNodeManifest, readNodeManifestFrom } from "./manifest.js";
 
 /**
  * 向节点注册一个 agent。失败（连不上 / 节点拒了 / 无响应）一律抛错，
@@ -34,8 +34,9 @@ export async function registerWithNode({ socketPath, agent, timeoutMs = 5000 }) 
  * @param {{meshRoot: string, agent: object, timeoutMs?: number, now?: number}} input
  * @returns {Promise<{manifest: object, ok: true, type: string, agentId: string}>}
  */
-export async function connectAsClient({ meshRoot, agent, timeoutMs = 5000, now = Date.now() }) {
-  const manifest = readNodeManifest({ meshRoot, now });
+export async function connectAsClient({ meshRoot, dshHome = "", profileDir = "", agent, timeoutMs = 5000, now = Date.now() }) {
+  // 机器级清单优先（一机一节点）；meshRoot 是旧版按 profile 写的兼容路径。
+  const manifest = readNodeManifestFrom({ dshHome, profileDir, meshRoot, now }) ?? readNodeManifest({ meshRoot, now });
   if (!manifest) {
     throw new Error("本机没有可用的 mesh 节点（manifest 缺失或已过期）");
   }
@@ -75,6 +76,11 @@ export async function dispatchAndWait({
   noWake = false,
   toAgent = "",
   sender = null,
+  // 会话级寻址：from=产生消息的会话，to=对端要投递到的会话，answers=在回答哪条任务
+  fromSessionId = "",
+  toSessionId = "",
+  fromTurnId = "",
+  answers = "",
   timeoutMs = 300_000,
   pollMs = 1000,
 }) {
@@ -82,7 +88,19 @@ export async function dispatchAndWait({
     socketPath,
     message: {
       type: "task",
-      task: { peer, task, thread, noWake, fromAgent: stableId, toAgent, ...(sender ? { sender } : {}) },
+      task: {
+        peer,
+        task,
+        thread,
+        noWake,
+        fromAgent: stableId,
+        toAgent,
+        ...(sender ? { sender } : {}),
+        ...(fromSessionId ? { fromSessionId } : {}),
+        ...(toSessionId ? { toSessionId } : {}),
+        ...(fromTurnId ? { fromTurnId } : {}),
+        ...(answers ? { answers } : {}),
+      },
     },
   });
   if (ack?.type !== "task-ack" || !ack?.result?.ok) {
