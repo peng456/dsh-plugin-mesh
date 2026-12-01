@@ -74,12 +74,16 @@ export async function dispatchAndWait({
   thread = "",
   noWake = false,
   toAgent = "",
+  sender = null,
   timeoutMs = 300_000,
   pollMs = 1000,
 }) {
   const ack = await udsRequest({
     socketPath,
-    message: { type: "task", task: { peer, task, thread, noWake, fromAgent: stableId, toAgent } },
+    message: {
+      type: "task",
+      task: { peer, task, thread, noWake, fromAgent: stableId, toAgent, ...(sender ? { sender } : {}) },
+    },
   });
   if (ack?.type !== "task-ack" || !ack?.result?.ok) {
     throw new Error(`派发失败：${ack?.result?.error ?? ack?.error ?? "无响应"}`);
