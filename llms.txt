@@ -77,6 +77,8 @@ Reuse the same `thread` value for the same piece of work: the receiving side reu
 
 `newSession: true` forces a fresh session while keeping the same conversation key (i.e. it is still the same conversation, with a clean context).
 
+Session-level addressing (all optional, added 2026-12): every dispatch may carry `fromSessionId` (the conversation that produced the message), `toSessionId` (the conversation on the receiving side to inject into) and `fromTurnId` (turn within the producing conversation, when the host exposes it). The receiver prefers `toSessionId` when that session is alive, otherwise it falls back to the conversation key; a reply swaps them (`fromSessionId` = the receiving conversation, `toSessionId` = the originating one). Inbound accepts snake_case aliases (`from_session_id`, `to_session_id`, `from_turn_id`). Older peers ignore the fields.
+
 ## Kill switch (one-click shutdown)
 
 Three scopes, available as the **一键关闭** pills on the home overview card, as the
