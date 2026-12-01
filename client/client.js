@@ -1664,6 +1664,16 @@ window.__ModuleLoader__.load({
 .mesh-mini-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mesh-mini-meta { flex: 0 0 auto; font-size: 10.5px; color: var(--mesh-muted); }
 .mesh-mini-actions { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+/* 审批开关组：文字标签 + 真正的开关（钥匙图标表达不出开/关） */
+.mesh-mini-approval { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.mesh-mini-approval .mesh-switch { flex: 0 0 auto; }
+.mesh-approval-label {
+  font-size: 10.5px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--mesh-muted);
+}
+.mesh-mini-approval.is-on .mesh-approval-label { color: var(--mesh-warn); }
 .mesh-mini-act {
   width: 28px; height: 28px; display: grid; place-items: center;
   border: 1px solid var(--mesh-line); border-radius: 7px;
@@ -3861,18 +3871,19 @@ window.__ModuleLoader__.load({
               })
             : null,
           // 审批开关：这台设备发来的任务要不要手动允许（默认免确认）。
-          // 写节点级的单设备设置，不影响其它设备。
+          // 写节点级的单设备设置，不影响其它设备。用真正的开关 + 文字标签，
+          // 钥匙图标表达不出"开/关"。
           !isSelf && onToggleApproval
-            ? h(IconButton, {
-                icon: "key",
-                active: !!approvalAsk,
-                danger: !!approvalAsk,
-                label: approvalAsk ? `${name}：需要手动允许（点击改为免确认）` : `${name}：免确认（点击改为需要允许）`,
-                onClick: (event) => {
-                  event.stopPropagation();
-                  onToggleApproval(peer);
-                },
-              })
+            ? h(
+                "span",
+                { className: "mesh-mini-approval", onClick: (event) => event.stopPropagation() },
+                h("span", { className: "mesh-approval-label" }, approvalAsk ? "需允许" : "免确认"),
+                h(Switch, {
+                  checked: !!approvalAsk,
+                  label: approvalAsk ? `${name}：需要手动允许（点击改为免确认）` : `${name}：免确认（点击改为需要允许）`,
+                  onChange: () => onToggleApproval(peer),
+                }),
+              )
             : null,
           // 删除：只清本机这份记录；点一下弹确认框（见 ConfirmForgetDialog）
           !isSelf && onForget
@@ -3894,13 +3905,16 @@ window.__ModuleLoader__.load({
           // tab 已经叫「设备」了，这里只留台数，不再重复标题。
           h("span", { className: "mesh-pane-title" }, `${peers.length} 台设备`),
           // 全局审批开关：打开后每台陌生设备派活都要手动允许。
-          h(IconButton, {
-            icon: "key",
-            active: askAll,
-            danger: askAll,
-            label: askAll ? "所有设备都需要手动允许（点击关闭）" : "所有设备免确认（点击开启审批）",
-            onClick: onToggleApprovalMode,
-          }),
+          h(
+            "span",
+            { className: "mesh-mini-approval" },
+            h("span", { className: "mesh-approval-label" }, askAll ? "全部需允许" : "免确认"),
+            h(Switch, {
+              checked: askAll,
+              label: askAll ? "所有设备都需要手动允许（点击关闭）" : "所有设备免确认（点击开启审批）",
+              onChange: onToggleApprovalMode,
+            }),
+          ),
           h("span", { className: "mesh-pane-sub", title: `更新于 ${ago(lastOk, now)}` },
             h("span", { key: peers.length, className: "mesh-value" }, `更新于 ${ago(lastOk, now)}`),
           ),
@@ -8128,6 +8142,7 @@ window.__ModuleLoader__.load({
       onDispatched,
       push,
       reload,
+      approvalPolicy,
     }) {
       const [editing, setEditing] = react.useState(false);
       const [drag, setDrag] = react.useState({ draggingId: null, dropId: null, resizingId: null });
@@ -8135,6 +8150,35 @@ window.__ModuleLoader__.load({
       const [resizing, setResizing] = react.useState(null);
       const [editor, setEditor] = react.useState(null);
       const cfg = (state && state.config) || {};
+      // 与「设备」页同一套两级审批：主页的设备卡也能直接开关。
+      const approval = approvalPolicy || (state && state.approvalPolicy) || { mode: "allow", peers: {} };
+      const approvalAskOf = (peer) => {
+        const key = String((peer && peer.machine) || "").toLowerCase();
+        const v = approval.peers && approval.peers[key];
+        if (v === "ask") return true;
+        if (v === "allow") return false;
+        return approval.mode === "ask";
+      };
+      const setApproval = async (body, okText) => {
+        try {
+          const r = await api("/approval/policy", body);
+          if (r && r.ok) push && push("success", okText);
+          else push && push("error", apiErr(r));
+        } catch (e) {
+          push && push("error", String((e && e.message) || e));
+        }
+        if (reload) await reload();
+      };
+      const toggleApprovalMode = () =>
+        setApproval(
+          { mode: approval.mode === "ask" ? "allow" : "ask" },
+          approval.mode === "ask" ? "已关闭审批：所有设备免确认" : "已开启审批：每台未批准的设备都要手动允许",
+        );
+      const toggleApprovalPeer = (peer) =>
+        setApproval(
+          { peer: String((peer && peer.machine) || "").toLowerCase(), mode: approvalAskOf(peer) ? "allow" : "ask" },
+          approvalAskOf(peer) ? `${peer.machine} 已改为免确认` : `${peer.machine} 已改为需要手动允许`,
+        );
       const tsnet = state && state.tsnet;
       const phase = tsnetPhase(tsnet);
       const online = peers.filter((p) => p && p.online).length;
@@ -8321,6 +8365,21 @@ window.__ModuleLoader__.load({
                         h(Icon, { name: "terminal", size: 14 }),
                       )
                     : null,
+                  // 审批开关：与设备页同一个策略（节点级单设备），默认免确认。
+                  onForget
+                    ? h(
+                        "span",
+                        { className: "mesh-mini-approval", onClick: (e) => e.stopPropagation() },
+                        h("span", { className: "mesh-approval-label" }, approvalAskOf(p) ? "需允许" : "免确认"),
+                        h(Switch, {
+                          checked: approvalAskOf(p),
+                          label: approvalAskOf(p)
+                            ? `${p.machine || "对端"}：需要手动允许（点击改为免确认）`
+                            : `${p.machine || "对端"}：免确认（点击改为需要允许）`,
+                          onChange: () => toggleApprovalPeer(p),
+                        }),
+                      )
+                    : null,
                   // 与设备页同一个入口：只删本机这份记录，两步确认
                   onForget ? h(ForgetPeerButton, { peer: p, onForget, busy: forgetBusy === p.id, variant: "mini" }) : null,
                 ),
@@ -8392,7 +8451,25 @@ window.__ModuleLoader__.load({
           } else if (card.type === "peers") {
             const list = peers.filter((p) => card.filter !== "online" || p.online);
             subtitle = `${list.length} 台${card.filter === "online" ? "在线" : "设备"}`;
-            status = h(Badge, { kind: list.length ? "ok" : "muted" }, `${list.length}`);
+            // 全局审批开关也放在主页设备卡里（不只是「设备」页）。
+            status = h(
+              react.Fragment,
+              null,
+              h(Badge, { kind: list.length ? "ok" : "muted" }, `${list.length}`),
+              h(
+                "span",
+                { className: "mesh-mini-approval" },
+                h("span", { className: "mesh-approval-label" }, approval.mode === "ask" ? "全部需允许" : "免确认"),
+                h(Switch, {
+                  checked: approval.mode === "ask",
+                  label:
+                    approval.mode === "ask"
+                      ? "所有设备都需要手动允许（点击关闭）"
+                      : "所有设备免确认（点击开启审批）",
+                  onChange: toggleApprovalMode,
+                }),
+              ),
+            );
             children = miniPeers(card.filter);
             footer = h(Button, { variant: "ghost", size: "sm", icon: "device", onClick: onDevices }, "查看全部设备");
           } else {
@@ -9503,6 +9580,7 @@ window.__ModuleLoader__.load({
                 onDemo: () => setDemoOpen(true),
                 firstRun: firstRunNode,
                 hostDown,
+                approvalPolicy: (state && state.approvalPolicy) || null,
                 onDispatched: (peer, r) => notifyDispatched((peer && peer.machine) || "", r),
                 push,
                 reload,
