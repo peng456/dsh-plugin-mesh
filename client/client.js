@@ -3785,7 +3785,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function DeviceRow({ peer, isSelf, active, onSelect, onWeb, onSsh, onForget, forgetBusy, now, index }) {
+    function DeviceRow({ peer, isSelf, active, onSelect, onWeb, onSsh, onForget, forgetBusy, now, index, approvalAsk, onToggleApproval }) {
       const online = !!peer.online || !!isSelf;
       const name = peer.machine || "未命名设备";
       const webUrl = isSelf ? "" : dshWebUrl(peer);
@@ -3860,6 +3860,20 @@ window.__ModuleLoader__.load({
                 },
               })
             : null,
+          // 审批开关：这台设备发来的任务要不要手动允许（默认免确认）。
+          // 写节点级的单设备设置，不影响其它设备。
+          !isSelf && onToggleApproval
+            ? h(IconButton, {
+                icon: "key",
+                active: !!approvalAsk,
+                danger: !!approvalAsk,
+                label: approvalAsk ? `${name}：需要手动允许（点击改为免确认）` : `${name}：免确认（点击改为需要允许）`,
+                onClick: (event) => {
+                  event.stopPropagation();
+                  onToggleApproval(peer);
+                },
+              })
+            : null,
           // 删除：只清本机这份记录；点一下弹确认框（见 ConfirmForgetDialog）
           !isSelf && onForget
             ? h(ForgetPeerButton, { peer, onForget, busy: forgetBusy, variant: "icon" })
@@ -3869,7 +3883,8 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function DeviceList({ selfPeer, peers, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, now, lastOk, onScan, scanning, onDemo }) {
+    function DeviceList({ selfPeer, peers, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, now, lastOk, onScan, scanning, onDemo, approvalMode, onToggleApprovalMode, approvalAskOf, onToggleApproval }) {
+      const askAll = approvalMode === "ask";
       return h(
         "aside",
         { className: "mesh-list-pane" },
@@ -3878,6 +3893,14 @@ window.__ModuleLoader__.load({
           { className: "mesh-pane-head" },
           // tab 已经叫「设备」了，这里只留台数，不再重复标题。
           h("span", { className: "mesh-pane-title" }, `${peers.length} 台设备`),
+          // 全局审批开关：打开后每台陌生设备派活都要手动允许。
+          h(IconButton, {
+            icon: "key",
+            active: askAll,
+            danger: askAll,
+            label: askAll ? "所有设备都需要手动允许（点击关闭）" : "所有设备免确认（点击开启审批）",
+            onClick: onToggleApprovalMode,
+          }),
           h("span", { className: "mesh-pane-sub", title: `更新于 ${ago(lastOk, now)}` },
             h("span", { key: peers.length, className: "mesh-value" }, `更新于 ${ago(lastOk, now)}`),
           ),
@@ -3907,6 +3930,8 @@ window.__ModuleLoader__.load({
                   forgetBusy: forgetBusy === p.id,
                   now,
                   index: i + 1,
+                  approvalAsk: approvalAskOf ? approvalAskOf(p) : false,
+                  onToggleApproval,
                 }),
               )
             : h(
@@ -4100,7 +4125,33 @@ window.__ModuleLoader__.load({
     }
 
     function DeviceView(props) {
-      const { selfPeer, peers, selectedPeer, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, mobilePane, onBack, onCompose, onProbe, probe, hostDown, now, lastOk, onScan, scanning, onDemo, firstRun, onRename, recentTasks, onOpenTask, onAllTasks } = props;
+      const { selfPeer, peers, selectedPeer, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, mobilePane, onBack, onCompose, onProbe, probe, hostDown, now, lastOk, onScan, scanning, onDemo, firstRun, onRename, recentTasks, onOpenTask, onAllTasks, approvalPolicy, push, reload } = props;
+      // 两级审批：节点级（列表头部开关）+ 单设备（每行钥匙图标）。
+      // 取值规则与服务端一致：单设备设置 > 节点级模式；默认免确认。
+      const policy = approvalPolicy || { mode: "allow", peers: {} };
+      const askOf = (peer) => {
+        const key = String((peer && peer.machine) || "").toLowerCase();
+        const v = policy.peers && policy.peers[key];
+        if (v === "ask") return true;
+        if (v === "allow") return false;
+        return policy.mode === "ask";
+      };
+      const mergePolicy = async (body, what) => {
+        try {
+          const r = await api("/approval/policy", body);
+          if (r && r.ok) push && push("success", what);
+          else push && push("error", apiErr(r));
+        } catch (e) {
+          push && push("error", String((e && e.message) || e));
+        }
+        if (reload) await reload();
+      };
+      const toggleMode = () => mergePolicy({ mode: policy.mode === "ask" ? "allow" : "ask" }, policy.mode === "ask" ? "已关闭审批：所有设备免确认" : "已开启审批：每台未批准的设备都要手动允许");
+      const togglePeer = (peer) =>
+        mergePolicy(
+          { peer: String((peer && peer.machine) || "").toLowerCase(), mode: askOf(peer) ? "allow" : "ask" },
+          askOf(peer) ? `${peer.machine} 已改为免确认` : `${peer.machine} 已改为需要手动允许`,
+        );
       return h(
         react.Fragment,
         null,
@@ -4108,7 +4159,25 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "mesh-split", "data-pane": mobilePane },
-          h(DeviceList, { selfPeer, peers, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, now, lastOk, onScan, scanning, onDemo }),
+          h(DeviceList, {
+            selfPeer,
+            peers,
+            selectedId,
+            onSelect,
+            onWeb,
+            onSsh,
+            onForget,
+            forgetBusy,
+            now,
+            lastOk,
+            onScan,
+            scanning,
+            onDemo,
+            approvalMode: policy.mode,
+            onToggleApprovalMode: toggleMode,
+            approvalAskOf: askOf,
+            onToggleApproval: togglePeer,
+          }),
           h(DeviceDetail, {
             peer: selectedPeer,
             isSelf: selectedId === "self",
@@ -9465,6 +9534,9 @@ window.__ModuleLoader__.load({
                 onAllTasks: openAllTasks,
                 firstRun: firstRunNode,
                 onRename: () => openConnect("me"),
+                approvalPolicy: (state && state.approvalPolicy) || null,
+                push,
+                reload,
               })
             : view === "tasks"
               ? h(TasksView, {
