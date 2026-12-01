@@ -77,6 +77,11 @@ const TOOLS = [
         peer: { type: "string", description: "目标机器名（mesh_peers 里能看到，或你已知的名字）" },
         task: { type: "string", description: "要对方做的事，描述清楚结果" },
         thread: { type: "string", description: "可选：同一件事用同一个 thread，复用对端会话" },
+        agent: {
+          type: "string",
+          description:
+            "可选：交给对端的哪个 agent（agentId 或 stableId，如 claude-code:default）；不填 = 对端默认 agent。对端版本低时会被忽略",
+        },
       },
       required: ["peer", "task"],
     },
@@ -172,6 +177,7 @@ async function handle(msg) {
           peer: String(args.peer ?? "").trim(),
           task: String(args.task ?? "").trim(),
           thread: String(args.thread ?? "").trim(),
+          toAgent: String(args.agent ?? "").trim(),
         });
         text = reply?.timedOut ? JSON.stringify(reply) : JSON.stringify(reply);
       } else if (tool === "mesh_inbox") {
