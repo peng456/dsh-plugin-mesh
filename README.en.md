@@ -78,10 +78,10 @@ is often blocked by routers — the panel's **Scan subnet** button works around 
 
 ## Security defaults — read this
 
-**Dispatch works out of the box, but a stranger's first task waits for your OK.**
-By default (`requireApproval: true`) the first task from a machine you have not
-allowed is held as `needs-approval` (HTTP 202) until you allow it in the panel; after
-that it runs unprompted. For a zero-conf home LAN, set `requireApproval: false`.
+**Dispatch works out of the box, with no prompt by default.** Approval is opt-in:
+turn it on per node, per agent, or per device in the Mesh panel's device list. When
+on, a task from a machine you have not allowed is held as `needs-approval` (HTTP 202)
+until you allow it once. An agent set to "ask" asks for every device.
 
 Separately, the sensitive peer routes — `/mesh/v1/web-url` (GUI login token),
 `/mesh/v1/diagnostics`, `/mesh/v1/tasks`, `/mesh/v1/file`, `/mesh/v1/peers` and the
