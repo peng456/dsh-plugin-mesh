@@ -33,16 +33,22 @@ const kind = arg("kind", "claude-code");
 const name = arg("name", `${kind}:default`);
 const dshHome = arg("dsh-home", process.env.DSH_HOME || join(homedir(), ".dsh"));
 const profileDir = join(dshHome, "profiles", profile);
-// 机器级优先（<DSH_HOME>/mesh/node.json），兼容 <DSH_HOME>/mesh-node.json 与
-// 旧版按 profile 写的清单 —— 一机一节点，同机所有 profile 共享同一个节点。
-const manifest = readNodeManifestFrom({ dshHome, profileDir });
-if (!manifest) {
-  process.stderr.write(
-    `mesh MCP：找不到可用节点（清单缺失/过期）——${join(dshHome, "mesh", "node.json")}。请先启动 DSH Desktop。\n`,
-  );
-  process.exit(1);
+// 本 agent 的状态目录（stableId 落这里）。注意它**不是**节点目录。
+const meshRoot = join(profileDir, "mesh");
+
+// 节点清单：机器级优先（<DSH_HOME>/mesh/node.json），兼容 <DSH_HOME>/mesh-node.json
+// 与旧版按 profile 写的清单 —— 一机一节点，同机所有 profile 共享同一个节点。
+//
+// **找不到节点不能退出**：Claude/Codex 只在启动时拉起一次 MCP server，进程退出
+// 就显示 "mesh couldn't start"，且它们不会重试。正确做法是起来、保持存活，把
+// 节点可用性推迟到每次工具调用（以及后台重试注册）时再判断。
+let socketPath = "";
+function resolveNode() {
+  const m = readNodeManifestFrom({ dshHome, profileDir });
+  socketPath = m ? m.socketPath : "";
+  return m;
 }
-const socketPath = manifest.socketPath;
+resolveNode();
 
 // 稳定身份：首跑生成 UUID 落盘，之后复用。名字可改、这个不可改。
 const stableIdPath = join(meshRoot, `${kind}-stable-id`);
@@ -70,21 +76,36 @@ const agentType =
   (kind === "codex" ? (arg("surface") === "desktop" ? "Codex_desktop" : "Codex_cli") : arg("surface") === "desktop" ? "CC_desktop" : "CC_cli");
 
 const agentEntry = { agentId: name, kind, stableId, wakeLevel: 3 };
-await registerWithNode({ socketPath, agent: agentEntry }).catch((err) => {
-  process.stderr.write(`mesh MCP：注册失败——${err?.message ?? err}\n`);
-  process.exit(1);
-});
 
 /**
- * 每次工具调用前重注册一次（幂等、一次 UDS 往返）。节点重启后注册表是空的，
- * 客户端进程却还活着 —— 不重注册的话，别人用 toAgent 发给它的任务会 404。
+ * 解析节点并注册（幂等、一次 UDS 往返）。**每次调用都重新读清单**：节点重启后
+ * 端口/socket 可能变化，进程活着也不该拿旧路径。
+ *
+ * 节点不可用时抛错，由工具调用回给 agent 一个明确的 reason（而不是让进程崩）。
  */
 async function ensureRegistered() {
-  await registerWithNode({ socketPath, agent: agentEntry }).catch(() => {
-    /* 节点不在：让后面的操作自己报明确的错 */
-  });
+  const manifest = resolveNode();
+  if (!manifest) {
+    throw new Error(
+      `本机 mesh 节点未就绪（${join(dshHome, "mesh", "node.json")} 缺失/过期）。请先启动 DSH Desktop，然后重试。`,
+    );
+  }
+  await registerWithNode({ socketPath: manifest.socketPath, agent: agentEntry });
 }
-process.stderr.write(`mesh MCP：已注册 ${name}（stableId=${stableId}）→ ${socketPath}\n`);
+
+// 启动时试一次：失败只告警、不退出（Claude/Codex 不会自动重拉）。
+ensureRegistered()
+  .then(() => {
+    process.stderr.write(`mesh MCP：已注册 ${name}（stableId=${stableId}）→ ${socketPath}\n`);
+  })
+  .catch((err) => {
+    process.stderr.write(`mesh MCP：节点暂不可用，稍后自动重试——${err?.message ?? err}\n`);
+  });
+// 后台重试：节点后启动（先开 CC 后开 DSH）也能自动恢复。
+const retryTimer = setInterval(() => {
+  ensureRegistered().catch(() => {});
+}, 5000);
+retryTimer.unref?.();
 
 const TOOLS = [
   {
