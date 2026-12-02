@@ -44,6 +44,13 @@ export async function connectAsClient({ meshRoot, dshHome = "", profileDir = "",
   return { manifest, ...res };
 }
 
+/** 对端列表（只读）：MCP resources 用。 */
+export async function listPeers({ socketPath, timeoutMs = 5000 }) {
+  const res = await udsRequest({ socketPath, message: { type: "peers" }, timeoutMs });
+  if (!res || res.ok !== true) throw new Error(`读取对端列表失败：${res?.error ?? "无响应"}`);
+  return Array.isArray(res.peers) ? res.peers : [];
+}
+
 /** 拉取该 agent 的收件箱（节点已投递的入站任务），拉过即清。 */
 export async function pollTasks({ socketPath, agentId, timeoutMs = 5000 }) {
   const res = await udsRequest({ socketPath, message: { type: "poll", agentId }, timeoutMs });

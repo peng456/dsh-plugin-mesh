@@ -1,0 +1,77 @@
+/**
+ * 节点运行时：把注册表、pending 队列、推送连接、UDS server、路由协议粘成一个
+ * 完整、可测的"节点"。
+ *
+ * index.js 只负责把它实例化（bind 成功后），并把对端进出的任务交给它：
+ *   · `enqueue(agentId, task)` —— 一条入站任务要交给某 agent，节点据此：能推
+ *     （该 agent 有 push 连接）就推，不能推就进 pending 等它 poll；
+ *   · `onTask` / `onReply` —— 出站派发与回执转发，由 index.js 注入（真正去
+ *     peerFetch 的是它，节点自己不碰网络）。
+ *
+ * 这里不 import index.js、不碰网络，全部行为可单测（见 _selftest-uds.mjs）。
+ */
+import { startUdsServer } from "./uds-channel.js";
+import { createNodeRouter } from "./node-router.js";
+import { agentCard, registerAgentRuntime, currentAgents } from "./registry.js";
+
+/**
+ * @param {{
+ *   socketPath: string,
+ *   onTask: (task: object) => any|Promise<any>,
+ *   onReply: (taskId: string, result: any) => void|Promise<void>,
+ *   log?: Function,
+ * }} input
+ */
+export function createNode({ socketPath, onTask, onReply, onPeers, onAgentsChanged, log = () => {} }) {
+  const pending = new Map(); // agentId -> task[]（poll 客户端等它拉）
+  const conns = new Map(); // agentId -> send 函数（push 客户端的持久连接）
+  const byStable = new Map(); // stableId -> agentId（回执路由把 stableId 解析成注册表键）
+
+  const router = createNodeRouter({
+    onRegister: (entry, delivery, send) => {
+      // 写进**模块级缓存**（currentAgents），discovery 名片读的正是它 —— 否则
+      // 客户端注册进来了、名片里却看不到（之前就是这里各维护一份，漏了）。
+      registerAgentRuntime(entry);
+      // 落盘：节点重启后注册表不会空（客户端未必会自动重注册）。失败不影响注册。
+      try {
+        onAgentsChanged?.(currentAgents());
+      } catch {
+        /* 落盘失败只影响重启恢复，不影响本次运行 */
+      }
+      // 稳定身份映射：stableId（回执路由用的）→ agentId（注册表/pending 键）。
+      // 名字可改、stableId 不可改，回执靠 stableId 精确定位到"到底哪个 agent"。
+      byStable.set(entry.stableId, entry.agentId);
+      // push 客户端：记住它的连接，之后直接推；poll 客户端：忘掉旧连接（若有）。
+      if (delivery === "push" && typeof send === "function") conns.set(entry.agentId, send);
+      else conns.delete(entry.agentId);
+    },
+    onPoll: (agentId) => {
+      const q = pending.get(agentId) ?? [];
+      pending.delete(agentId);
+      return q;
+    },
+    onTask,
+    onReply,
+    onPeers,
+  });
+
+  const server = startUdsServer({ socketPath, onMessage: router, log });
+
+  return {
+    socketPath,
+    /** 节点收到一条要交给某 agent 的入站任务：能推就推，不能推进 pending。 */
+    enqueue(id, task) {
+      // id 可能是 stableId（回执路由用）或 agentId（旧调用）；统一解析成 agentId。
+      const agentId = byStable.get(id) ?? id;
+      const send = conns.get(agentId);
+      if (send) {
+        send({ type: "deliver", task });
+      } else {
+        pending.set(agentId, [...(pending.get(agentId) ?? []), task]);
+      }
+    },
+    agents: () => currentAgents(),
+    card: () => agentCard(currentAgents()),
+    close: () => server.close(),
+  };
+}
