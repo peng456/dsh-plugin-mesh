@@ -1,11 +1,15 @@
 ---
 name: mesh
-description: 派任务给另一台机器（hos、文超-win 等）并阻塞等回执。用户说「派给某台机器」「让另一台机器做」时用。
-allowed-tools: mcp__mesh__mesh_run mcp__mesh__mesh_inbox
+description: 把任务派给 mesh 上的另一台机器并阻塞等回执。用法 /mesh <machine>[/<agent>] <任务…>；不带参数走选择流程；机器名精确匹配，匹配不上就询问，不猜。
+allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox AskUserQuestion
 ---
 
 # Mesh 派活
 
-用 `mcp__mesh__mesh_run(peer, task, thread?)` 把任务派给另一台装了 DSH 的机器并等回执；
-用 `mcp__mesh__mesh_inbox()` 拉收件箱。peer 用机器名（如 `hos`），不要写 `machine/user`。
-同一件事复用同一个 thread；超时返回 timedOut，可稍后用 mesh_inbox 再查。
+- `/mesh hos 报一下状态` —— 派给 hos，阻塞等回执。
+- `/mesh lipeng-mac/claude-code:default 跑构建` —— 精确到该机器上的某个 agent。
+- `/mesh` —— 列出在线设备，让用户选择机器（有多个 agent 时再选 agent），然后输入任务。
+
+规则：machine 必须精确匹配（去掉首尾空格逐字符相等），匹配不上就用选择框询问，绝不猜测；
+对端 agents 列表为空（旧版本）时仍按用户写的 agent 发送，但要在回复里提醒可能不支持。
+详见 skills/mesh/SKILL.md。
