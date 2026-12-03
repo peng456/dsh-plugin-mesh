@@ -1,6 +1,6 @@
 ---
 name: ca
-description: 选择 agent 再派活（ca = choose agent）。用法：/ca [machine]。只问两个问题：① 派给哪个 agent ② 要发什么内容。
+description: 选择 agent 再派活（ca = choose agent）。用法：/ca [machine]。只问两个问题：① 派给哪个 agent（支持输入片段模糊匹配，中英文/中文名）② 要发什么内容。
 allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
 ---
 
@@ -26,8 +26,14 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
 用 `AskUserQuestion`，问题就是「派给哪个 agent？」：
 
 - 每项显示 `机器名 / 中文名（agentId）`，标注 `defaultAgent`；
-- 最多 4 项（AskUserQuestion 上限），超出的在问题描述里说「还有 N 个，可输入名字筛选」；
-- 用户选了「其他」并输入名字 → 用 `mesh_peers({ query })` 模糊筛后重新问一次（仍然只列 ≤4 项）；
+- 最多 4 项（AskUserQuestion 上限）；问题描述里必须写：
+  「找不到？选『其他』输入名字片段（中英文/中文名都行，如 ho、代码、安卓），我会模糊匹配」；
+- **模糊选择（必须实现）**：用户在「其他」里输入任意片段 →
+  调 `mcp__mesh__mesh_peers({ query: 片段 })`，只保留在线且非本机的候选：
+  - 恰好 1 个命中 → **直接用它**，一句话告知后进入第二个问题（不再多问）；
+  - 多个命中 → 用 `AskUserQuestion` 重新问一次，只列这些命中项（≤4 项）；
+  - 0 个命中 → 说明「没有匹配」，并把完整候选重新列一遍让用户选；
+  可重复多轮，直到选中或用户取消；
 - 用户取消 → 直接结束。
 
 选定后**简要复述一句**目标（如「派给 lipeng-mac 的默认 agent」），不要长篇解释。
