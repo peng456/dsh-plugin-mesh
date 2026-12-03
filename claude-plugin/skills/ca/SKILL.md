@@ -1,0 +1,33 @@
+---
+name: ca
+description: 选择 agent 再派活（ca = choose agent）。用法：/ca [machine]；不给机器名就先选机器，再选 agent，然后输入任务。
+allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
+---
+
+# /ca —— choose agent
+
+先选**哪台机器上的哪个 agent**，再输入任务派过去。所有选择都用选择框，不靠猜。
+
+## 流程
+
+1. **机器**
+   - 给了参数 `machine`：调 `mcp__mesh__mesh_peers`（`include_offline: true`）后**精确匹配**
+     （去掉首尾空格逐字符相等）。匹配不到 → 用 `AskUserQuestion` 列候选（最多 4 个 + 取消），
+     文案写明「没有名字完全等于 X 的设备」。
+   - 没给参数：只列**在线**设备 → `AskUserQuestion` 让用户选；只有一台时也说明选的是哪台。
+2. **agent**
+   - 该设备 `agents` 非空：
+     - 只有 1 个 → 直接用它，并告诉用户；
+     - 多个 → `AskUserQuestion` 列出全部 agentId（标注 `defaultAgent`），让用户选。
+   - 该设备 `agents` 为空：说明「对端版本较旧，不上报 agent；将交给它的默认 agent」，
+     询问是否继续（选项：继续 / 取消）。
+3. **任务**：问用户要派什么（必须非空）；用户取消 → 直接结束。
+4. **执行**：`mcp__mesh__mesh_run({ peer, agent?, task })`，阻塞等回执。
+   - 回执到了：先给结论，再附关键细节（路径、版本、报错原文）；
+   - 超时（`timedOut`）：如实说「还没回来」，建议稍后用 `mesh_inbox` 再查，**不自动重发**。
+
+## 规则
+
+- machine 用机器名，**不要**写 `machine/user`。
+- 不做前缀/模糊匹配；不替用户补全 machine 或 agent。
+- 一次只派一条任务；要派多条就重复 `/ca`。
