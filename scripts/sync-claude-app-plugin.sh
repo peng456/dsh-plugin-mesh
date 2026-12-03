@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# 把仓库里的 claude-plugin（技能 + connector）同步到 **Claude.app 已安装的插件副本**。
+#
+# 为什么需要它：Claude.app 不读 ~/.claude/skills，也不热加载插件 —— 它在安装时把
+# 上传的 zip 解包成副本（cowork_plugins/uploads/... 与 skills-plugin/...），之后一直
+# 用那份副本。改仓库不会生效，要么在 app 里重新上传 zip，要么用这个脚本把副本覆盖
+# 成最新的，再重启 app。
+#
+#   ./scripts/sync-claude-app-plugin.sh            # 只同步
+#   ./scripts/sync-claude-app-plugin.sh --restart  # 同步并重启 Claude.app
+#
+# 前提：至少上传过一次插件（否则 app 里没有副本可覆盖，脚本会明确报错）。
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SRC="$ROOT/claude-plugin"
+[ -f "$SRC/SKILL.md" ] || { echo "✗ 找不到 $SRC/SKILL.md"; exit 1; }
+
+count=0
+
+# 1) 上传目录里的插件根（app 从这里读 skills/ 与 connector）
+while IFS= read -r dir; do
+  mkdir -p "$dir/skills/mesh" "$dir/skills/ca" "$dir/lib/node" "$dir/.claude-plugin"
+  cp "$SRC/SKILL.md" "$dir/SKILL.md"
+  cp "$SRC/skills/mesh/SKILL.md" "$dir/skills/mesh/SKILL.md"
+  cp "$SRC/skills/ca/SKILL.md" "$dir/skills/ca/SKILL.md"
+  cp -R "$SRC/lib/." "$dir/lib/"
+  cp "$SRC/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
+  echo "✓ 已同步插件副本：$dir"
+  count=$((count + 1))
+done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
+  -path "*cowork_plugins/uploads/local-desktop-app-uploads/mesh" 2>/dev/null)
+
+# 2) skills-plugin 里已注册的那份（只有顶层 SKILL.md）
+while IFS= read -r dir; do
+  cp "$SRC/SKILL.md" "$dir/SKILL.md"
+  echo "✓ 已同步已注册技能：$dir"
+  count=$((count + 1))
+done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
+  -path "*skills-plugin*/skills/mesh" 2>/dev/null)
+
+if [ "$count" -eq 0 ]; then
+  echo "✗ 没找到 Claude.app 的插件副本 —— 先在 app 里上传一次 mesh-plugin.zip，再运行本脚本"
+  exit 1
+fi
+
+echo "共同步 $count 处；技能/说明在 app 重启后生效"
+if [ "${1:-}" = "--restart" ]; then
+  osascript -e 'quit app "Claude"' >/dev/null 2>&1 || true
+  sleep 3
+  open -a "Claude" && echo "✓ 已重启 Claude.app"
+fi
