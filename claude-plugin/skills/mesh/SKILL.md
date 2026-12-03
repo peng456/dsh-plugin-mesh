@@ -37,7 +37,7 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
    - 候选里带 `local: true` 的是本机 agent：告诉用户「这是本机 agent，不需要走 mesh」，不要派发。
 5. 不带任何参数 → 选择流程：
    - `mesh_peers` 列在线设备 → `AskUserQuestion` 选机器（只有一台可直接用，但要告诉用户选的是哪台）；
-   - 该机器有多个 agent 时再问一次 agent（只有一个就问是否用它，旧版对端跳过这一步）；
+   - 只有**多个** agent 时才问一次；只有一个 agent、或对端不报 agents（旧版）→ 直接用，不再多问；
    - 然后问任务正文。用户任何一步取消 → 直接结束，不要自行补全。
 
 ## 执行
