@@ -23,14 +23,18 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 ## 解析与匹配规则（必须严格遵守）
 
 1. 调 `mcp__mesh__mesh_peers`（带 `include_offline: true`）拿设备列表。
-2. **machine 必须精确匹配**（去掉首尾空格后逐字符相等；不做前缀、模糊、大小写猜测之外的任何匹配）。
-3. 匹配不到 → **绝不猜**。用 `AskUserQuestion` 把候选列出来让用户选：
-   - 选项：最接近的几台（按列表顺序，最多 4 个）+ 一项「取消」；
-   - 文案里明确写「没有找到名字完全等于 X 的设备」。
+2. **先精确匹配**（去掉首尾空格后逐字符相等）；精确命中就直接用。
+3. 精确匹配不到 → **模糊匹配**：调 `mcp__mesh__mesh_peers({ query: 用户写的名字 })`。
+   它按匹配度（完全相同 > 前缀 > 包含 > 子序列）返回候选，覆盖机器名、agentId 和
+   **agent 中文名**（如「Claude 代码」「DSH 助手」），中英文都支持（`ho`→`hos`、`代码`→`Claude 代码`）。
+   然后用 `AskUserQuestion` 把**候选（最多 4 个）**列出来让用户选，每项显示
+   `机器名[/agentId]（中文名）`，并附「取消」；文案写「没有名字完全等于 X，最接近的是…」。
+   **绝不静默选第一个**。
 4. 带 `/agent` 时：
-   - 该设备的 `agents` **非空**且包含这个 agentId → 用它；
-   - `agents` **非空**但不包含 → 用 `AskUserQuestion` 让用户从现有 agent 里选，或明确选择「仍按我写的 agent 发」；
+   - 该设备的 `agents` **非空**且包含这个 agentId（或中文名/模糊命中）→ 用它；
+   - `agents` **非空**但不匹配 → `AskUserQuestion` 让用户从现有 agent 里选，或明确选择「仍按我写的发」；
    - `agents` **为空**（对端是旧版本，不报 agent 列表）→ 仍按用户写的 agent 发送，并在最终回复里提醒「对端版本较旧，可能不支持按 agent 路由」。
+   - 候选里带 `local: true` 的是本机 agent：告诉用户「这是本机 agent，不需要走 mesh」，不要派发。
 5. 不带任何参数 → 选择流程：
    - `mesh_peers` 列在线设备 → `AskUserQuestion` 选机器（只有一台可直接用，但要告诉用户选的是哪台）；
    - 该机器有多个 agent 时再问一次 agent（只有一个就问是否用它，旧版对端跳过这一步）；
