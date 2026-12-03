@@ -21,7 +21,8 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readNodeManifestFrom } from "./manifest.js";
-import { registerWithNode, dispatchAndWait, pollTasks, listPeers } from "./client.js";
+import { registerWithNode, dispatchAndWait, pollTasks, listPeers, listPeersInfo } from "./client.js";
+import { scoreMatch } from "./fuzzy.js";
 
 const argv = process.argv.slice(2);
 const arg = (name, def) => {
@@ -107,8 +108,19 @@ const retryTimer = setInterval(() => {
 }, 5000);
 retryTimer.unref?.();
 
-/** 设备资源的 URI：mesh://peers/<machine>（机器名做 URL 编码）。 */
-const peerUri = (machine) => `mesh://peers/${encodeURIComponent(String(machine || "").trim())}`;
+/**
+ * 交给宿主模型的说明。要点：
+ *   · 「以 @机器名 开头」= 派活（宿主没有 @ 的扩展点，用语义触发替代）；
+ *   · 名字先查 mesh_peers，精确优先，模糊候选让用户选，不猜；
+ *   · mesh_run 是阻塞的，回执到了再回答。
+ */
+const MESH_INSTRUCTIONS = [
+  "把任务派给局域网/互联网上的另一台机器并等回执。",
+  "当用户的消息以 @机器名 开头（例如「@hos 报一下状态」「@lipeng-mac/claude-code:default 跑构建」）时，视为派活：",
+  "先调用 mesh_peers（可带 query 做模糊匹配）确认目标机器/agent；机器名必须精确匹配，匹配不上就列出候选让用户选，不要猜；",
+  "然后调用 mesh_run 派发 @ 之后的正文，阻塞等回执再回答。",
+  "用户也可以直接说「派给 hos：…」，效果相同。",
+].join("");
 
 const TOOLS = [
   {
@@ -149,11 +161,16 @@ const TOOLS = [
   },
   {
     name: "mesh_peers",
-    description: "列出 mesh 上发现的设备：机器名、在线状态、地址、系统、各自的 agent 列表。派活前先用它确认 peer。",
+    description:
+      "列出 mesh 上发现的设备（机器名、在线、地址、系统、agents）。给了 query 时按模糊匹配返回候选（支持中文与英文，匹配机器名/agentId/agent 中文名），供交互选择，不替用户决定。",
     inputSchema: {
       type: "object",
       properties: {
         include_offline: { type: "boolean", description: "true = 连离线的也列出来（默认只列在线）" },
+        query: {
+          type: "string",
+          description: "可选：模糊查询（如 ho、安卓、claude、代码），返回按匹配度排序的候选",
+        },
       },
       required: [],
     },
@@ -200,7 +217,7 @@ async function handle(msg) {
         _meta: {
           "io.modelcontextprotocol/serverInfo": { name: "dsh-plugin-mesh", version: "0.5.27" },
         },
-        instructions: "把任务派给局域网/互联网上的另一台机器并等回执。",
+        instructions: MESH_INSTRUCTIONS,
         ttlMs: 3600000,
         cacheScope: "public",
       },
@@ -216,6 +233,8 @@ async function handle(msg) {
         protocolVersion: msg?.params?.protocolVersion ?? "2024-11-05",
         capabilities: { tools: {}, resources: {}, prompts: {} },
         serverInfo: { name: "dsh-plugin-mesh", version: "0.5.27" },
+        // 旧协议也带说明：模型据此把「@机器名 …」当派活。
+        instructions: MESH_INSTRUCTIONS,
       },
     });
   }
@@ -386,17 +405,52 @@ async function handle(msg) {
         const tasks = await pollTasks({ socketPath, agentId: name });
         text = JSON.stringify(tasks);
       } else if (tool === "mesh_peers") {
-        const all = await listPeers({ socketPath });
+        const info = await listPeersInfo({ socketPath });
+        const all = info.peers;
         const list = args.include_offline === true ? all : all.filter((p) => p.online);
-        text = JSON.stringify(list.map((p) => ({
-          machine: p.machine,
-          online: p.online,
-          host: p.host,
-          port: p.port,
-          os: p.os,
-          agents: p.agents ?? [],
-          defaultAgent: p.defaultAgent ?? null,
-        })));
+        const q = String(args.query ?? "").trim();
+        if (q) {
+          // 模糊匹配 → 候选（机器 + agent 摊平），按分数排序；只给候选，不替用户选。
+          // 本机 agent 也参与（中文名如「Claude 代码」；local:true，派活前需说明不走 mesh）。
+          const cands = [];
+          const selfAgents = Array.isArray(info.self?.agents) ? info.self.agents : [];
+          for (const a of selfAgents) {
+            const id = String(a?.agentId ?? "");
+            if (!id) continue;
+            const label = String(a?.label ?? "");
+            const kind = String(a?.kind ?? "");
+            const score = Math.max(scoreMatch(q, id), scoreMatch(q, label), scoreMatch(q, kind));
+            if (score) cands.push({ machine: info.self?.machine ?? "本机", agent: id, label, online: true, local: true, score });
+          }
+          for (const p of list) {
+            const sMachine = scoreMatch(q, p.machine);
+            if (sMachine) {
+              cands.push({ machine: p.machine, agent: null, label: "", online: p.online, score: sMachine });
+            }
+            for (const a of Array.isArray(p.agents) ? p.agents : []) {
+              const id = typeof a === "string" ? a : String(a?.agentId ?? "");
+              if (!id) continue;
+              const label = typeof a === "object" ? String(a?.label ?? "") : "";
+              const kind = typeof a === "object" ? String(a?.kind ?? "") : "";
+              const score = Math.max(scoreMatch(q, id), scoreMatch(q, label), scoreMatch(q, kind));
+              if (score) cands.push({ machine: p.machine, agent: id, label, online: p.online, score });
+            }
+          }
+          cands.sort((a, b) => b.score - a.score);
+          text = JSON.stringify(cands.slice(0, 20));
+        } else {
+          text = JSON.stringify(
+            list.map((p) => ({
+              machine: p.machine,
+              online: p.online,
+              host: p.host,
+              port: p.port,
+              os: p.os,
+              agents: p.agents ?? [],
+              defaultAgent: p.defaultAgent ?? null,
+            })),
+          );
+        }
       } else {
         return write({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `未知工具：${tool}` }], isError: true } });
       }

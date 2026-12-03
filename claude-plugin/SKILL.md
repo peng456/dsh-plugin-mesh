@@ -1,6 +1,6 @@
 ---
 name: mesh
-description: 把任务派给 mesh 上的另一台机器并阻塞等回执。用法 /mesh <machine>[/<agent>] <任务…>；不带参数走选择流程；机器名精确匹配，匹配不上就询问，不猜。
+description: 把任务派给 mesh 上的另一台机器并阻塞等回执。用法 /mesh <machine>[/<agent>] <任务…>；不带参数走选择流程；@机器名 开头按派活处理；机器名精确匹配，匹配不上就询问，不猜。
 allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox AskUserQuestion
 ---
 
