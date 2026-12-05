@@ -1122,6 +1122,10 @@ window.__ModuleLoader__.load({
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
 }
 .mesh-agent-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--mesh-muted); }
+/* 列表里的本机 agent 行：缩进表示从属于本机节点 */
+.mesh-row--agent { padding-left: 30px; }
+.mesh-avatar--agent { width: 22px; height: 22px; font-size: 10px; opacity: 0.85; }
+.mesh-row--agent .mesh-row-name { font-size: 12.5px; font-weight: 500; }
 .mesh-section-note { margin-left: auto; font-size: 10.5px; color: var(--mesh-muted); }
 .mesh-p { margin: 0; color: var(--mesh-muted); font-size: 12px; line-height: 1.7; }
 
@@ -3948,7 +3952,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function DeviceList({ selfPeer, peers, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, now, lastOk, onScan, scanning, onDemo, approvalMode, onToggleApprovalMode, approvalAskOf, onToggleApproval }) {
+    function DeviceList({ selfPeer, peers, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, now, lastOk, onScan, scanning, onDemo, approvalMode, onToggleApprovalMode, approvalAskOf, onToggleApproval, localAgents }) {
       const askAll = approvalMode === "ask";
       return h(
         "aside",
@@ -3982,6 +3986,42 @@ window.__ModuleLoader__.load({
                 null,
                 h("div", { className: "mesh-list-heading" }, "本机"),
                 h(DeviceRow, { peer: selfPeer, isSelf: true, active: selectedId === "self", onSelect, onWeb, onSsh, now, index: 0 }),
+                // 本机 agent 也列在这里（彼此可见、免确认互发）；点它打开本机详情。
+                (Array.isArray(localAgents) ? localAgents : []).map((a, i) =>
+                  h(
+                    "div",
+                    {
+                      key: a.agentId,
+                      className: "mesh-row mesh-row--agent",
+                      role: "button",
+                      tabIndex: 0,
+                      "data-mesh-agent": a.agentId,
+                      onClick: () => onSelect(selfPeer && selfPeer.id),
+                      onKeyDown: (event) => {
+                        if (event.target !== event.currentTarget) return;
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onSelect(selfPeer && selfPeer.id);
+                        }
+                      },
+                      style: { animationDelay: `${Math.min(i, 8) * 28}ms` },
+                      "aria-label": `本机 agent ${a.label || a.kind}（${a.agentId}），${a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲"}`,
+                    },
+                    h("span", { className: "mesh-avatar mesh-avatar--agent" }, initial(a.label || a.kind || "A")),
+                    h(
+                      "span",
+                      { className: "mesh-row-main" },
+                      h("span", { className: "mesh-row-name" }, a.label || a.kind || a.agentId),
+                      h("span", { className: "mesh-row-sub" }, h("span", null, a.agentId), h("span", { className: "mesh-dot-sep" }, "·"), h("span", null, "本机")),
+                    ),
+                    h(
+                      "span",
+                      { className: "mesh-row-side" },
+                      h(Dot, { kind: a.status === "busy" ? "warn" : a.status === "offline" ? "idle" : "ok" }),
+                      h("span", { className: "mesh-approval-label" }, a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲"),
+                    ),
+                  ),
+                ),
               )
             : null,
           h("div", { className: "mesh-list-heading" }, "其他节点"),
@@ -4246,6 +4286,7 @@ window.__ModuleLoader__.load({
             onToggleApprovalMode: toggleMode,
             approvalAskOf: askOf,
             onToggleApproval: togglePeer,
+            localAgents,
           }),
           h(DeviceDetail, {
             peer: selectedPeer,
