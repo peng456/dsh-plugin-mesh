@@ -21,7 +21,8 @@ count=0
 # 1) 上传目录里的插件根（app 从这里读 skills/ 与 connector）
 while IFS= read -r dir; do
   mkdir -p "$dir/skills/mesh" "$dir/skills/ca" "$dir/lib/node" "$dir/.claude-plugin"
-  cp "$SRC/SKILL.md" "$dir/SKILL.md"
+  # 顶层 SKILL.md 已移除（避免与 skills/mesh 重复注册）；清掉旧版本残留
+  rm -f "$dir/SKILL.md"
   cp "$SRC/skills/mesh/SKILL.md" "$dir/skills/mesh/SKILL.md"
   cp "$SRC/skills/ca/SKILL.md" "$dir/skills/ca/SKILL.md"
   cp -R "$SRC/lib/." "$dir/lib/"
@@ -31,20 +32,18 @@ while IFS= read -r dir; do
 done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
   -path "*cowork_plugins/uploads/local-desktop-app-uploads/mesh" 2>/dev/null)
 
-# 2) skills-plugin 里已注册的那份（只有顶层 SKILL.md）
-while IFS= read -r dir; do
-  cp "$SRC/SKILL.md" "$dir/SKILL.md"
-  echo "✓ 已同步已注册技能：$dir"
-  count=$((count + 1))
-done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
-  -path "*skills-plugin*/skills/mesh" 2>/dev/null)
-
-# 3) 清理历史遗留的重复技能（mesh-dispatch 是早期另一份实现，已被 mesh/ca 覆盖）
+# 2) 清理历史遗留的重复技能（mesh-dispatch 是早期另一份实现；单独注册的 mesh
+#    也与插件包里的 skills/mesh 重复 —— 两者都以插件包为唯一来源）
 while IFS= read -r stale; do
   rm -rf "$stale"
   echo "✓ 已移除重复技能：$stale"
 done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
   -path "*skills-plugin*/skills/mesh-dispatch" 2>/dev/null)
+while IFS= read -r stale; do
+  rm -rf "$stale"
+  echo "✓ 已移除重复的单独注册技能：$stale"
+done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
+  -path "*skills-plugin*/skills/mesh" 2>/dev/null)
 
 if [ "$count" -eq 0 ]; then
   echo "✗ 没找到 Claude.app 的插件副本 —— 先在 app 里上传一次 mesh-plugin.zip，再运行本脚本"
