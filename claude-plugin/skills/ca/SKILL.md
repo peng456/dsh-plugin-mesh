@@ -31,6 +31,10 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
    选「其他」→ 模糊筛后重问；**唯一命中 → 直接用**（不再多问）；0 命中 → 说明并重列。
 5. 用户取消 → 直接结束。
 
+**两者都缺时尽量一次问完**：候选 ≤4 且目标只有 1 个 agent（或旧版对端不报 agents）→
+**一次 `AskUserQuestion` 调用里同时问**「派给哪个 agent？」和「要发什么内容？」，
+用户一次提交就派发；候选 >4 或该目标有多个 agent 时，先问目标（分页），再单独问内容。
+
 ## 内容（只在没写正文时才问）
 
 用 `AskUserQuestion`，问题「要发什么内容？」：
