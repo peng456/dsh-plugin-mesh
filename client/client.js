@@ -1901,7 +1901,7 @@ window.__ModuleLoader__.load({
 .mesh-topo-info-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .mesh-topo-info-dot { width: 9px; height: 9px; border-radius: 50%; background: #4fd1a5; box-shadow: 0 0 12px rgba(79,209,165,0.9); }
 .mesh-topo-info-dot.is-self { background: #6d8bff; box-shadow: 0 0 12px rgba(109,139,255,0.9); }
-.mesh-topo-info-dot.is-peer { background: #9aa4c7; box-shadow: 0 0 12px rgba(154,164,199,0.7); }
+.mesh-topo-info-dot.is-peer { background: #38bdf8; box-shadow: 0 0 12px rgba(56,189,248,0.8); }
 .mesh-topo-info-dot.is-agent { background: #4fd1a5; }
 .mesh-topo-info-dot.is-off { background: #5a627e; box-shadow: none; }
 .mesh-topo-info-title { flex: 1; font-size: 16px; font-weight: 800; letter-spacing: 0.4px; }
@@ -1922,9 +1922,9 @@ window.__ModuleLoader__.load({
 .mesh-topo-legend-item { display: inline-flex; align-items: center; gap: 7px; }
 .mesh-topo-legend-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
 .mesh-topo-legend-item i.is-self { background: #6d8bff; color: #6d8bff; }
-.mesh-topo-legend-item i.is-peer { background: #9aa4c7; color: #9aa4c7; }
+.mesh-topo-legend-item i.is-peer { background: #38bdf8; color: #38bdf8; }
 .mesh-topo-legend-item i.is-agent { background: #4fd1a5; color: #4fd1a5; }
-.mesh-topo-legend-item i.is-off { background: #5a627e; color: transparent; box-shadow: none; }
+.mesh-topo-legend-item i.is-off { background: #6b7494; color: transparent; box-shadow: none; }
 .mesh-confirm-foot {
   display: flex; gap: 8px; justify-content: flex-end;
   padding: 12px 18px 16px; border-top: 1px solid var(--mesh-line);
@@ -4020,13 +4020,13 @@ window.__ModuleLoader__.load({
         }
       }
 
-      // 第二层：每个节点下的 agent，围绕该节点呈扇形排布（朝外）
-      const placeAgents = (ownerKey, ownerOnline, list, legacyLabel) => {
+      // 第二层：agent 挂在节点外侧。**节点内只有一个 agent 时合并显示**：
+      // 该 agent 直接出现在节点位置（不再画一个节点 + 一个叶子）。
+      const placeAgents = (ownerKey, ownerOnline, list) => {
         const { x, y, ang } = pos.get(ownerKey);
         const outer = 58;
-        const count = Math.max(list.length, 1);
+        const count = list.length;
         list.forEach((a, j) => {
-          // 以节点所在方向为基准，向两侧展开 ±60°
           const spread = count === 1 ? 0 : (Math.PI / 3) * ((j / (count - 1)) - 0.5) * 2;
           const aa = ang + spread;
           const ax = x + Math.cos(aa) * outer;
@@ -4043,31 +4043,38 @@ window.__ModuleLoader__.load({
             peer: a.peer,
             ownerSelf: ownerKey === "self",
             agent: a.agent,
-            legacy: a.legacy,
           });
           edges.push({ from: ownerKey, to: `${ownerKey}:${a.id}`, kind: "agent" });
         });
-        if (legacyLabel) {
-          const ax = x + Math.cos(ang) * outer;
-          const ay = y + Math.sin(ang) * (outer * 0.8);
-          nodes.push({ id: `${ownerKey}:default`, kind: "agent", label: "默认 agent", sub: "", x: ax, y: ay, online: ownerOnline, legacy: true, peer: machines.find((m) => m.key === ownerKey)?.peer });
-          edges.push({ from: ownerKey, to: `${ownerKey}:default`, kind: "agent" });
-        }
-        return count;
       };
 
-      // 本机 agent
-      placeAgents("self", true, la.map((a) => ({ id: a.agentId, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status, agent: a })), false);
-      // 远端 agent（旧版对端 → 一个「默认 agent」叶子，如实标注）
+      const mergeInto = (ownerKey, agent, machineLabel) => {
+        const node = nodes.find((n) => n.id === ownerKey);
+        if (!node) return;
+        // 单 agent：节点位置直接显示这个 agent；机器名进副标题，信息卡里仍可看到节点。
+        node.label = agent.label;
+        node.sub = `${machineLabel}${agent.agentId ? ` · ${agent.agentId}` : ""}`;
+        node.agent = agent.raw;
+        node.merged = true;
+      };
+
+      const selfAgentList = la.map((a) => ({ id: a.agentId, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status, agent: a }));
+      if (selfAgentList.length === 1) mergeInto("self", selfAgentList[0], (self && self.machine) || "本机");
+      else placeAgents("self", true, selfAgentList);
+
       machines
         .filter((m) => m.kind === "peer")
         .forEach((m) => {
           const p = m.peer || {};
           const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
-          if (ags.length) {
-            placeAgents(m.key, !!m.online, ags.map((a) => ({ id: a.agentId, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status, agent: a, peer: p })), false);
+          if (ags.length === 1) {
+            mergeInto(m.key, { id: ags[0].agentId, label: ags[0].label || ags[0].kind || ags[0].agentId, agentId: ags[0].agentId, raw: ags[0] }, m.label);
+          } else if (ags.length > 1) {
+            placeAgents(m.key, !!m.online, ags.map((a) => ({ id: a.agentId, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status, agent: a, peer: p })));
           } else {
-            placeAgents(m.key, !!m.online, [], true);
+            // 旧版对端不报 agents：节点本身表达"交给默认 agent"，不再画假叶子。
+            const node = nodes.find((n) => n.id === m.key);
+            if (node) node.sub = `${node.sub ? `${node.sub} · ` : ""}默认 agent`;
           }
         });
 
@@ -4177,7 +4184,7 @@ window.__ModuleLoader__.load({
       const dim = (n) => selected && n.id !== selected && !(n.kind === "agent" && n.peer && selected === `peer:${n.peer.id || n.peer.machine}`);
       const kinds = {
         self: "var(--mesh-topo-self, #6d8bff)",
-        peer: "var(--mesh-topo-peer, #9aa4c7)",
+        peer: "var(--mesh-topo-peer, #38bdf8)",
         agent: "var(--mesh-topo-agent, #4fd1a5)",
       };
       return h(
@@ -4219,9 +4226,13 @@ window.__ModuleLoader__.load({
                 h("stop", { offset: "55%", stopColor: "#6d8bff" }),
                 h("stop", { offset: "100%", stopColor: "#3b55c9" })),
               h("radialGradient", { id: "meshTopoPeer", cx: "35%", cy: "30%", r: "75%" },
-                h("stop", { offset: "0%", stopColor: "#e6ebff" }),
-                h("stop", { offset: "60%", stopColor: "#9aa4c7" }),
-                h("stop", { offset: "100%", stopColor: "#5b6486" })),
+                h("stop", { offset: "0%", stopColor: "#c9f4ff" }),
+                h("stop", { offset: "55%", stopColor: "#38bdf8" }),
+                h("stop", { offset: "100%", stopColor: "#0369a1" })),
+              h("radialGradient", { id: "meshTopoOff", cx: "35%", cy: "30%", r: "75%" },
+                h("stop", { offset: "0%", stopColor: "#9aa3bd" }),
+                h("stop", { offset: "60%", stopColor: "#6b7494" }),
+                h("stop", { offset: "100%", stopColor: "#3d4460" })),
               h("radialGradient", { id: "meshTopoAgent", cx: "35%", cy: "30%", r: "75%" },
                 h("stop", { offset: "0%", stopColor: "#bfffe4" }),
                 h("stop", { offset: "55%", stopColor: "#4fd1a5" }),
@@ -4292,12 +4303,18 @@ window.__ModuleLoader__.load({
                 h("circle", {
                   cx: n.x, cy: n.y, r: n.kind === "agent" ? r + 5 : r + 10,
                   className: "mesh-topo-halo",
-                  fill: kinds[n.kind],
+                  fill: n.online ? kinds[n.kind] : "#5a627e",
                   filter: "url(#meshTopoBlur)",
                 }),
                 h("circle", {
                   cx: n.x, cy: n.y, r,
-                  fill: n.kind === "self" ? "url(#meshTopoSelf)" : n.kind === "peer" ? "url(#meshTopoPeer)" : "url(#meshTopoAgent)",
+                  fill: !n.online
+                    ? "url(#meshTopoOff)"
+                    : n.kind === "self"
+                      ? "url(#meshTopoSelf)"
+                      : n.kind === "peer"
+                        ? "url(#meshTopoPeer)"
+                        : "url(#meshTopoAgent)",
                   stroke: "rgba(255,255,255,0.55)",
                   strokeWidth: n.kind === "agent" ? 0.6 : 1.1,
                   className: "mesh-topo-dot",
@@ -4323,7 +4340,7 @@ window.__ModuleLoader__.load({
           "footer",
           { className: "mesh-topo-legend" },
           h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-self" }), "本机节点"),
-          h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-peer" }), "节点"),
+          h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-peer" }), "在线节点"),
           h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-agent" }), "agent"),
           h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-off" }), "离线"),
         ),
