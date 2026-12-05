@@ -15,7 +15,11 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 ```
 /mesh hos 报一下状态
 /mesh lipeng-mac/claude-code:default 跑一下构建，把报错发回来
+/mesh                        ← 不写目标：弹选择框（机器 × agent）→ 再弹内容
 ```
+
+> 原先的 `/ca`（choose agent）已并入本技能：需要精确到 agent 时，用
+> `machine/agent`，或在选择框里点选即可，不再有单独技能。
 
 - 目标形如 `machine` 或 `machine/agent`。**只在第一个 `/` 处切分**（agentId 里可能有 `:`，如 `claude-code:default`）。
 - 任务正文为空 → 不能派发：用 `AskUserQuestion` 问「要发什么内容？」（3 个常用模板 + 「其他」直接输入）。

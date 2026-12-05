@@ -20,11 +20,10 @@ count=0
 
 # 1) 上传目录里的插件根（app 从这里读 skills/ 与 connector）
 while IFS= read -r dir; do
-  mkdir -p "$dir/skills/mesh" "$dir/skills/ca" "$dir/lib/node" "$dir/.claude-plugin"
+  mkdir -p "$dir/skills/mesh" "$dir/lib/node" "$dir/.claude-plugin"
   # 顶层 SKILL.md 已移除（避免与 skills/mesh 重复注册）；清掉旧版本残留
   rm -f "$dir/SKILL.md"
   cp "$SRC/skills/mesh/SKILL.md" "$dir/skills/mesh/SKILL.md"
-  cp "$SRC/skills/ca/SKILL.md" "$dir/skills/ca/SKILL.md"
   cp -R "$SRC/lib/." "$dir/lib/"
   cp "$SRC/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
   echo "✓ 已同步插件副本：$dir"
