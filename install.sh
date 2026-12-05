@@ -132,6 +132,17 @@ for item in lib client scripts package.json cordis.patch.yml README.md LICENSE; 
 done
 say "  ✓ 已复制插件文件"
 
+# 3) DSH 用户技能（宿主级：<DSH_HOME>/skills/<name>，不属于 profile）
+if [ -d "$SRC/dsh-skills" ]; then
+  for skill_file in "$SRC"/dsh-skills/*/SKILL.md; do
+    [ -f "$skill_file" ] || continue
+    skill_name="$(basename "$(dirname "$skill_file")")"
+    run "mkdir -p '$HOME_DIR/skills/$skill_name'"
+    run "cp '$skill_file' '$HOME_DIR/skills/$skill_name/SKILL.md'"
+    say "  ✓ 已安装技能 $skill_name → $HOME_DIR/skills/$skill_name"
+  done
+fi
+
 # 2) 注册进 profile 的 bundles
 say "  更新 bundles…"
 edit_manifest add

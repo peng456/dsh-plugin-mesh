@@ -2586,6 +2586,10 @@ window.__ModuleLoader__.load({
             address: peerAddress(p),
             system: osInfoLabel(p),
             user: String(p.user || "").trim(),
+            // 对端上报的 agent（旧版对端为空数组）：@ 里可以直接选到 agent 级。
+            agents: (Array.isArray(p.agents) ? p.agents : [])
+              .filter((a) => a && a.agentId)
+              .map((a) => ({ agentId: String(a.agentId), label: String(a.label || a.kind || ""), kind: String(a.kind || "") })),
           }))
           .sort((a, b) => a.machine.localeCompare(b.machine));
         atPeersCache = { at: Date.now(), rows };
@@ -2612,6 +2616,42 @@ window.__ModuleLoader__.load({
      * `showGroupTitle: false` + 每行带 section：菜单里显示的是我们自己的分组名，
      * 而不是触发管线按 source 名（"mesh"）反查出来的原始 key。
      */
+    /**
+     * @ 候选的纯函数部分：机器一行；对端上报了 agent 的，再给每个 agent 一行
+     * `machine/agentId`（选中后插入 `@machine/agentId `，派发时精确到 agent）。
+     * 抽出来便于单测（宿主是否支持 @ 源与这里无关）。
+     */
+    function atCandidatesFromRows(rows, query) {
+      const needle = String(query || "").trim().toLocaleLowerCase();
+      const out = [];
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const machine = String(row && row.machine || "").trim();
+        if (!machine) continue;
+        const agents = Array.isArray(row.agents) ? row.agents : [];
+        const hit =
+          needle === "" ||
+          machine.toLocaleLowerCase().includes(needle) ||
+          String(row.address || "").toLocaleLowerCase().includes(needle) ||
+          agents.some((a) => `${a.agentId} ${a.label || ""}`.toLocaleLowerCase().includes(needle));
+        if (!hit) continue;
+        out.push({
+          name: machine,
+          description: [row.address, row.system, row.user ? `user=${row.user}` : ""].filter(Boolean).join(" · "),
+          section: AT_SECTION,
+          value: machine,
+        });
+        for (const a of agents) {
+          out.push({
+            name: `${machine}/${a.agentId}`,
+            description: [a.label || a.kind || a.agentId, row.address].filter(Boolean).join(" · "),
+            section: AT_SECTION,
+            value: `${machine}/${a.agentId}`,
+          });
+        }
+      }
+      return out;
+    }
+
     function buildAtPeerSource() {
       return {
         trigger: "@",
@@ -2622,20 +2662,7 @@ window.__ModuleLoader__.load({
           if (quoted === true) return [];
           const rows = await loadOnlinePeers(signal);
           if (signal && signal.aborted) return [];
-          const needle = String(query || "").trim().toLocaleLowerCase();
-          return rows
-            .filter(
-              (row) =>
-                needle === "" ||
-                row.machine.toLocaleLowerCase().includes(needle) ||
-                row.address.toLocaleLowerCase().includes(needle),
-            )
-            .map((row) => ({
-              name: row.machine,
-              description: [row.address, row.system, row.user ? `user=${row.user}` : ""].filter(Boolean).join(" · "),
-              section: AT_SECTION,
-              value: row.machine,
-            }));
+          return atCandidatesFromRows(rows, query);
         },
         onPick({ candidate }) {
           const machine = String((candidate && candidate.value) || "").trim();
@@ -10434,6 +10461,7 @@ window.__ModuleLoader__.load({
       ConfirmForgetDialog,
       TopologyView,
       TopologyInfo,
+      atCandidatesFromRows,
       buildTopology,
       dshWebUrl,
       resolveWebUrl,
