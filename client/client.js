@@ -2565,7 +2565,7 @@ window.__ModuleLoader__.load({
     // 触发的，不能让每个字符都打一次接口（那还会顺带读盘）。
 
     const AT_STATE_TTL_MS = 2500;
-    const AT_SECTION = "Mesh 设备";
+    const AT_SECTION = "Mesh Agent";
     let atPeersCache = { at: 0, rows: [] };
 
     /**
@@ -2665,15 +2665,16 @@ window.__ModuleLoader__.load({
           });
         }
         for (const a of agents) {
-          // 本机 agent 显示成「本机/agentId」（机器名可能是 anonymous 这类内部值）；
-          // value 仍是真实 `机器名/agentId`，派发按机器名判断是否本机。
+          // 插入用**显示名**（agentType，如 CC_desktop）；显示名含空格/中文等
+          // 不能进 mention 语法时退回 agentId。派发端按 label / agentId / stableId 都能认。
+          const pick = /^[A-Za-z0-9._:-]+$/.test(String(a.label || "").trim()) ? String(a.label).trim() : a.agentId;
           out.push({
-            name: row.local === true ? `本机/${a.agentId}` : `${machine}/${a.agentId}`,
+            name: row.local === true ? `本机/${pick}` : `${machine}/${pick}`,
             description: [a.label || a.kind || a.agentId, row.local === true ? "本机 · 免确认" : row.address]
               .filter(Boolean)
               .join(" · "),
             section: AT_SECTION,
-            value: `${machine}/${a.agentId}`,
+            value: `${machine}/${pick}`,
           });
         }
       }
