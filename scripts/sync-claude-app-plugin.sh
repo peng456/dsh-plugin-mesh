@@ -39,6 +39,13 @@ while IFS= read -r dir; do
 done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
   -path "*skills-plugin*/skills/mesh" 2>/dev/null)
 
+# 3) 清理历史遗留的重复技能（mesh-dispatch 是早期另一份实现，已被 mesh/ca 覆盖）
+while IFS= read -r stale; do
+  rm -rf "$stale"
+  echo "✓ 已移除重复技能：$stale"
+done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
+  -path "*skills-plugin*/skills/mesh-dispatch" 2>/dev/null)
+
 if [ "$count" -eq 0 ]; then
   echo "✗ 没找到 Claude.app 的插件副本 —— 先在 app 里上传一次 mesh-plugin.zip，再运行本脚本"
   exit 1
