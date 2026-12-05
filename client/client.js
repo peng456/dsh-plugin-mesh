@@ -9195,8 +9195,8 @@ window.__ModuleLoader__.load({
               react.Fragment,
               null,
               h(Button, { variant: "secondary", icon: "scan", loading: scanning, onClick: onScan }, "局域网探测"),
-              h(Button, { variant: "ghost", icon: "mesh", onClick: () => setTopoOpen(true) }, "agent 拓扑"),
               h(Button, { variant: "primary", icon: "device", onClick: onDevices }, "查看 agent"),
+              h(Button, { variant: "ghost", icon: "mesh", onClick: () => setTopoOpen(true) }, "agent 拓扑"),
             ),
           });
         }
