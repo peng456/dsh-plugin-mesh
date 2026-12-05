@@ -18,7 +18,7 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 ```
 
 - 目标形如 `machine` 或 `machine/agent`。**只在第一个 `/` 处切分**（agentId 里可能有 `:`，如 `claude-code:default`）。
-- 任务正文为空 → 不能派发，询问用户要做什么。
+- 任务正文为空 → 不能派发：用 `AskUserQuestion` 问「要发什么内容？」（3 个常用模板 + 「其他」直接输入）。
 
 ## 解析与匹配规则（必须严格遵守）
 
@@ -40,7 +40,8 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
    - `mesh_peers` 列在线设备 → 只有一台直接用并告知；多台用 `AskUserQuestion`
      （≤4 台全部列出；>4 台第 4 项放「更多…」翻页）；
    - 只有**多个** agent 时才问一次；只有一个 agent、或对端不报 agents（旧版）→ 直接用，不再多问；
-   - 然后问任务正文。用户任何一步取消 → 直接结束，不要自行补全。
+   - 然后问任务正文（同样用 `AskUserQuestion`：3 个常用模板 + 「其他」直接输入完整任务）。
+     用户任何一步取消 → 直接结束，不要自行补全。
 
 ## 执行
 
