@@ -1815,90 +1815,116 @@ window.__ModuleLoader__.load({
 .mesh-confirm-list { margin: 0 0 10px; padding-left: 18px; color: var(--mesh-muted); }
 .mesh-confirm-list li { margin: 2px 0; }
 .mesh-confirm-warn { color: var(--mesh-warn); font-size: 11.5px; margin: 0; }
-/* agent 拓扑 · 全屏管理页（暗色发光风格） */
+/* agent 拓扑 · 全屏管理页（星空 + 发光节点 + 流动粒子） */
 .mesh-topo-full {
   position: fixed; inset: 0; z-index: 2147483000;
-  display: flex; flex-direction: column; color: #e6ebff;
+  display: flex; flex-direction: column; color: #e8edff; overflow: hidden;
   background:
-    radial-gradient(900px 520px at 50% 8%, #1a2554 0%, rgba(16,22,44,0.6) 45%, rgba(7,10,20,0) 75%),
-    radial-gradient(1200px 800px at 50% 120%, #131a36 0%, #0a0f1f 55%, #070a14 100%);
+    radial-gradient(1100px 620px at 50% -10%, #24306b 0%, rgba(18,24,52,0.65) 42%, rgba(6,9,18,0) 72%),
+    radial-gradient(900px 700px at 85% 115%, #1d2a5e 0%, rgba(10,14,30,0) 65%),
+    radial-gradient(700px 520px at 10% 110%, #241c50 0%, rgba(10,14,30,0) 60%),
+    #060912;
 }
+.mesh-topo-full::after {
+  content: ""; position: absolute; inset: -20%; pointer-events: none; opacity: 0.7;
+  background-image:
+    radial-gradient(1.4px 1.4px at 18% 26%, rgba(190,205,255,0.9) 50%, transparent 51%),
+    radial-gradient(1.1px 1.1px at 72% 14%, rgba(160,190,255,0.7) 50%, transparent 51%),
+    radial-gradient(1.6px 1.6px at 84% 62%, rgba(255,255,255,0.75) 50%, transparent 51%),
+    radial-gradient(1px 1px at 32% 78%, rgba(160,190,255,0.6) 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 58% 88%, rgba(255,255,255,0.6) 50%, transparent 51%),
+    radial-gradient(1px 1px at 6% 58%, rgba(190,205,255,0.55) 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 45% 8%, rgba(255,255,255,0.65) 50%, transparent 51%),
+    radial-gradient(1px 1px at 92% 34%, rgba(160,190,255,0.5) 50%, transparent 51%);
+  background-size: 320px 320px, 260px 260px, 380px 380px, 300px 300px, 340px 340px, 280px 280px, 360px 360px, 240px 240px;
+  animation: meshDrift 90s linear infinite;
+}
+@keyframes meshDrift { to { background-position: 320px 320px, -260px 260px, 380px -380px, -300px 300px, 340px 340px, -280px 280px, 360px -360px, -240px 240px; } }
 .mesh-topo-full::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background-image:
-    linear-gradient(rgba(140,160,255,0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(140,160,255,0.06) 1px, transparent 1px);
+    linear-gradient(rgba(140,160,255,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(140,160,255,0.05) 1px, transparent 1px);
   background-size: 44px 44px;
-  mask-image: radial-gradient(circle at 50% 45%, #000 35%, transparent 78%);
+  mask-image: radial-gradient(circle at 50% 45%, #000 30%, transparent 74%);
 }
-.mesh-topo-topbar { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+.mesh-topo-topbar { position: relative; z-index: 3; display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 .mesh-topo-back {
-  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-  padding: 8px 12px; border-radius: 10px; color: #dfe6ff; font-size: 13px;
-  background: rgba(255,255,255,0.06); border: 1px solid rgba(160,180,255,0.22);
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px;
+  padding: 8px 13px; border-radius: 11px; color: #dfe6ff;
+  background: rgba(120,145,255,0.10); border: 1px solid rgba(150,175,255,0.28);
+  transition: background .15s ease, transform .15s ease;
 }
-.mesh-topo-back:hover { background: rgba(255,255,255,0.12); }
-.mesh-topo-title { display: flex; align-items: baseline; gap: 10px; }
-.mesh-topo-title-main { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
+.mesh-topo-back:hover { background: rgba(120,145,255,0.22); transform: translateX(-2px); }
+.mesh-topo-title { display: flex; align-items: baseline; gap: 12px; }
+.mesh-topo-title-main {
+  font-size: 18px; font-weight: 800; letter-spacing: 1px;
+  background: linear-gradient(90deg, #ffffff 0%, #9fb4ff 55%, #6d8bff 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
 .mesh-topo-title-sub { font-size: 12px; color: #8b94b3; }
-.mesh-topo-canvas { position: relative; flex: 1; overflow: hidden; }
+.mesh-topo-canvas { position: relative; z-index: 2; flex: 1; overflow: hidden; }
 .mesh-topo-svg { display: block; width: 100%; height: 100%; }
-.mesh-topo-node { cursor: pointer; transition: opacity 0.18s ease; }
-.mesh-topo-node.is-dim { opacity: 0.3; }
-.mesh-topo-halo { opacity: 0.12; }
-.mesh-topo-node:hover .mesh-topo-halo { opacity: 0.3; }
-.mesh-topo-node.is-selected .mesh-topo-halo { opacity: 0.5; }
-.mesh-topo-node.is-online .mesh-topo-halo { animation: meshPulse 2.8s ease-in-out infinite; }
-.mesh-topo-node.is-node .mesh-topo-dot { stroke: rgba(255,255,255,0.18); stroke-width: 1; }
-.mesh-topo-node.is-node .mesh-topo-label { font-size: 12px; }
-.mesh-topo-node.is-off .mesh-topo-dot { opacity: 0.45; }
-@keyframes meshPulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.34; } }
-.mesh-topo-edge { stroke: rgba(150,170,255,0.38); stroke-width: 1.4; stroke-dasharray: 6 6; animation: meshFlow 3s linear infinite; }
-.mesh-topo-edge.is-agent { stroke: rgba(150,170,255,0.18); stroke-dasharray: 2 4; animation: none; }
-.mesh-topo-edge.is-off { stroke: rgba(140,150,180,0.25); stroke-dasharray: 4 6; animation: none; }
+.mesh-topo-node { cursor: pointer; transform-box: fill-box; transform-origin: center; transition: transform .18s ease, opacity .18s ease, filter .18s ease; }
+.mesh-topo-node:hover { transform: scale(1.16); }
+.mesh-topo-node.is-selected { transform: scale(1.3); filter: brightness(1.15); }
+.mesh-topo-node.is-dim { opacity: 0.16; filter: saturate(0.35); }
+.mesh-topo-halo { opacity: 0.3; filter: blur(1px); transform-box: fill-box; transform-origin: center; }
+.mesh-topo-node.is-online .mesh-topo-halo { animation: meshPulse 2.6s ease-in-out infinite; }
+.mesh-topo-node.is-off .mesh-topo-dot { opacity: 0.38; }
+@keyframes meshPulse {
+  0%, 100% { opacity: 0.18; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(1.22); }
+}
+.mesh-topo-edge { stroke: rgba(130,155,255,0.35); stroke-width: 1.3; stroke-dasharray: 5 7; animation: meshFlow 2.6s linear infinite; }
+.mesh-topo-edge.is-agent { stroke: rgba(130,155,255,0.16); stroke-dasharray: 2 5; animation: none; }
+.mesh-topo-edge.is-off { stroke: rgba(120,130,160,0.18); stroke-dasharray: 3 7; animation: none; }
+.mesh-topo-edge.is-active { stroke: rgba(170,195,255,0.95); stroke-width: 2.2; filter: drop-shadow(0 0 6px rgba(120,150,255,0.7)); }
 @keyframes meshFlow { to { stroke-dashoffset: -24; } }
-.mesh-topo-label { font-size: 11px; fill: #e6ebff; font-weight: 600; }
-.mesh-topo-sub { font-size: 9.5px; fill: #8b94b3; }
+.mesh-topo-label { font-size: 11.5px; fill: #eef2ff; font-weight: 700; paint-order: stroke; stroke: rgba(5,8,18,0.85); stroke-width: 3px; }
+.mesh-topo-sub { font-size: 9.5px; fill: #93a0c6; paint-order: stroke; stroke: rgba(5,8,18,0.85); stroke-width: 3px; }
+.mesh-topo-node.is-node .mesh-topo-label { font-size: 13px; }
+.mesh-topo-orbit { fill: none; stroke: rgba(140,165,255,0.10); stroke-width: 1; stroke-dasharray: 2 10; animation: meshOrbit 60s linear infinite; transform-origin: center; }
+@keyframes meshOrbit { to { transform: rotate(360deg); } }
 .mesh-topo-info {
-  position: absolute; right: 18px; top: 10px; width: 330px; max-height: calc(100% - 20px); overflow: auto;
-  padding: 14px 16px; border-radius: 14px; backdrop-filter: blur(14px);
-  background: rgba(16,22,44,0.82); border: 1px solid rgba(140,160,255,0.24);
-  box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+  position: absolute; right: 20px; top: 8px; width: 340px; max-height: calc(100% - 24px); overflow: auto;
+  padding: 16px 18px 14px; border-radius: 16px; backdrop-filter: blur(16px);
+  background: linear-gradient(180deg, rgba(24,32,64,0.92), rgba(12,17,34,0.88));
+  border: 1px solid rgba(140,170,255,0.32);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.55), 0 0 40px rgba(90,120,255,0.16), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.mesh-topo-info::before {
+  content: ""; display: block; height: 3px; margin: -16px -18px 12px; border-radius: 16px 16px 0 0;
+  background: linear-gradient(90deg, #4fd1a5, #6d8bff, #b07bff);
+  opacity: 0.9;
 }
 .mesh-topo-info-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.mesh-topo-info-dot { width: 9px; height: 9px; border-radius: 50%; background: #4fd1a5; box-shadow: 0 0 10px rgba(79,209,165,0.8); }
-.mesh-topo-info-dot.is-self { background: #6d8bff; box-shadow: 0 0 10px rgba(109,139,255,0.8); }
-.mesh-topo-info-dot.is-peer { background: #9aa4c7; box-shadow: 0 0 10px rgba(154,164,199,0.6); }
+.mesh-topo-info-dot { width: 9px; height: 9px; border-radius: 50%; background: #4fd1a5; box-shadow: 0 0 12px rgba(79,209,165,0.9); }
+.mesh-topo-info-dot.is-self { background: #6d8bff; box-shadow: 0 0 12px rgba(109,139,255,0.9); }
+.mesh-topo-info-dot.is-peer { background: #9aa4c7; box-shadow: 0 0 12px rgba(154,164,199,0.7); }
 .mesh-topo-info-dot.is-agent { background: #4fd1a5; }
 .mesh-topo-info-dot.is-off { background: #5a627e; box-shadow: none; }
-.mesh-topo-info-title { flex: 1; font-size: 14px; font-weight: 700; }
-.mesh-topo-info-close { background: none; border: 0; color: #8b94b3; font-size: 18px; line-height: 1; cursor: pointer; }
-.mesh-topo-info-row { display: flex; gap: 8px; padding: 3px 0; font-size: 12px; }
+.mesh-topo-info-title { flex: 1; font-size: 16px; font-weight: 800; letter-spacing: 0.4px; }
+.mesh-topo-info-close { background: none; border: 0; color: #8b94b3; font-size: 20px; line-height: 1; cursor: pointer; }
+.mesh-topo-info-close:hover { color: #fff; }
+.mesh-topo-info-row { display: flex; gap: 8px; padding: 4px 0; font-size: 12.5px; }
 .mesh-topo-info-key { flex: 0 0 68px; color: #8b94b3; }
-.mesh-topo-info-val { color: #e6ebff; word-break: break-all; }
-.mesh-topo-info-agents { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(140,160,255,0.16); }
-.mesh-topo-info-agents-title { margin-bottom: 6px; font-size: 11px; color: #8b94b3; }
-.mesh-topo-agent-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; font-size: 12px; }
-.mesh-topo-agent-name { font-weight: 600; }
+.mesh-topo-info-val { color: #eef2ff; word-break: break-all; }
+.mesh-topo-info-agents { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(140,160,255,0.18); }
+.mesh-topo-info-agents-title { margin-bottom: 8px; font-size: 11px; letter-spacing: 0.6px; color: #8b94b3; text-transform: uppercase; }
+.mesh-topo-agent-row { display: flex; align-items: center; gap: 7px; padding: 6px 8px; margin: 0 -8px; border-radius: 8px; font-size: 12.5px; }
+.mesh-topo-agent-row:hover { background: rgba(140,165,255,0.08); }
+.mesh-topo-agent-name { font-weight: 700; }
 .mesh-topo-agent-id { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: #8b94b3; }
-.mesh-topo-agent-status { font-size: 10.5px; color: #8b94b3; }
-.mesh-topo-empty { margin: 0; font-size: 12px; line-height: 1.6; color: #8b94b3; }
-.mesh-topo-legend { position: relative; z-index: 2; display: flex; gap: 18px; padding: 10px 18px 16px; font-size: 11.5px; color: #8b94b3; }
-.mesh-topo-legend-item { display: inline-flex; align-items: center; gap: 6px; }
-.mesh-topo-legend-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
-.mesh-topo-legend-item i.is-self { background: #6d8bff; }
-.mesh-topo-legend-item i.is-peer { background: #9aa4c7; }
-.mesh-topo-legend-item i.is-agent { background: #4fd1a5; }
-.mesh-topo-legend-item i.is-off { background: #5a627e; }
-/* agent 拓扑图 */
-.mesh-topology-card { width: min(720px, 94vw); max-width: 720px; }
-.mesh-topology-wrap { margin: 4px 0 10px; background: color-mix(in srgb, var(--mesh-fg) 4%, transparent); border-radius: 10px; overflow: hidden; }
-.mesh-topology-svg { display: block; width: 100%; height: auto; }
-.mesh-topo-edge { stroke: color-mix(in srgb, var(--mesh-fg) 26%, transparent); stroke-width: 1.4; }
-.mesh-topo-edge.is-agent { stroke: color-mix(in srgb, var(--mesh-fg) 16%, transparent); stroke-dasharray: 3 3; stroke-width: 1; }
-.mesh-topo-edge.is-off { stroke: color-mix(in srgb, var(--mesh-muted) 40%, transparent); stroke-dasharray: 4 4; }
-.mesh-topo-label { font-size: 10.5px; fill: var(--mesh-fg); }
-.mesh-topo-sub { font-size: 9px; fill: var(--mesh-muted); }
+.mesh-topo-agent-status { font-size: 10.5px; color: #9fb4ff; }
+.mesh-topo-empty { margin: 0; font-size: 12px; line-height: 1.65; color: #8b94b3; }
+.mesh-topo-legend { position: relative; z-index: 3; display: flex; gap: 20px; padding: 12px 20px 18px; font-size: 11.5px; color: #8b94b3; }
+.mesh-topo-legend-item { display: inline-flex; align-items: center; gap: 7px; }
+.mesh-topo-legend-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
+.mesh-topo-legend-item i.is-self { background: #6d8bff; color: #6d8bff; }
+.mesh-topo-legend-item i.is-peer { background: #9aa4c7; color: #9aa4c7; }
+.mesh-topo-legend-item i.is-agent { background: #4fd1a5; color: #4fd1a5; }
+.mesh-topo-legend-item i.is-off { background: #5a627e; color: transparent; box-shadow: none; }
 .mesh-confirm-foot {
   display: flex; gap: 8px; justify-content: flex-end;
   padding: 12px 18px 16px; border-top: 1px solid var(--mesh-line);
@@ -4186,17 +4212,50 @@ window.__ModuleLoader__.load({
                 h("stop", { offset: "0%", stopColor: "#3b4b8f", stopOpacity: "0.55" }),
                 h("stop", { offset: "100%", stopColor: "#0b1020", stopOpacity: "0" }),
               ),
+              h("filter", { id: "meshTopoBlur", x: "-60%", y: "-60%", width: "220%", height: "220%" },
+                h("feGaussianBlur", { stdDeviation: "5" })),
+              h("radialGradient", { id: "meshTopoSelf", cx: "35%", cy: "30%", r: "75%" },
+                h("stop", { offset: "0%", stopColor: "#b9c8ff" }),
+                h("stop", { offset: "55%", stopColor: "#6d8bff" }),
+                h("stop", { offset: "100%", stopColor: "#3b55c9" })),
+              h("radialGradient", { id: "meshTopoPeer", cx: "35%", cy: "30%", r: "75%" },
+                h("stop", { offset: "0%", stopColor: "#e6ebff" }),
+                h("stop", { offset: "60%", stopColor: "#9aa4c7" }),
+                h("stop", { offset: "100%", stopColor: "#5b6486" })),
+              h("radialGradient", { id: "meshTopoAgent", cx: "35%", cy: "30%", r: "75%" },
+                h("stop", { offset: "0%", stopColor: "#bfffe4" }),
+                h("stop", { offset: "55%", stopColor: "#4fd1a5" }),
+                h("stop", { offset: "100%", stopColor: "#1d8a66" })),
             ),
-            h("circle", { cx: width / 2, cy: height / 2, r: 240, fill: "url(#meshTopoGlow)" }),
+            h("circle", { cx: width / 2, cy: height / 2, r: 300, fill: "url(#meshTopoGlow)" }),
+            h("ellipse", { cx: width / 2, cy: height / 2, rx: 250, ry: 185, className: "mesh-topo-orbit" }),
             edges.map((e, i) => {
               const a = byId.get(e.from);
               const b = byId.get(e.to);
               if (!a || !b) return null;
-              return h("line", {
-                key: `e${i}`,
-                x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-                className: cls("mesh-topo-edge", e.kind === "agent" ? "is-agent" : e.kind === "link-off" ? "is-off" : "is-link"),
-              });
+              return h(
+                "g",
+                { key: `e${i}` },
+                h("line", {
+                  x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                  className: cls(
+                    "mesh-topo-edge",
+                    e.kind === "agent" ? "is-agent" : e.kind === "link-off" ? "is-off" : "is-link",
+                    selected && (e.from === selected || e.to === selected) && "is-active",
+                  ),
+                }),
+                e.kind === "link"
+                  ? h(
+                      "circle",
+                      { r: 2.4, fill: "#a9bdff", opacity: 0.9 },
+                      h("animateMotion", {
+                        dur: `${3 + (i % 4)}s`,
+                        repeatCount: "indefinite",
+                        path: `M${a.x},${a.y} L${b.x},${b.y}`,
+                      }),
+                    )
+                  : null,
+              );
             }),
             nodes.map((n) => {
               const r = n.kind === "agent" ? 12 : 22; // 节点同一层同一大小（平权）
@@ -4230,8 +4289,29 @@ window.__ModuleLoader__.load({
                     }
                   },
                 },
-                h("circle", { cx: n.x, cy: n.y, r: r + 6, className: "mesh-topo-halo", fill: kinds[n.kind] }),
-                h("circle", { cx: n.x, cy: n.y, r, fill: kinds[n.kind], className: "mesh-topo-dot" }),
+                h("circle", {
+                  cx: n.x, cy: n.y, r: n.kind === "agent" ? r + 5 : r + 10,
+                  className: "mesh-topo-halo",
+                  fill: kinds[n.kind],
+                  filter: "url(#meshTopoBlur)",
+                }),
+                h("circle", {
+                  cx: n.x, cy: n.y, r,
+                  fill: n.kind === "self" ? "url(#meshTopoSelf)" : n.kind === "peer" ? "url(#meshTopoPeer)" : "url(#meshTopoAgent)",
+                  stroke: "rgba(255,255,255,0.55)",
+                  strokeWidth: n.kind === "agent" ? 0.6 : 1.1,
+                  className: "mesh-topo-dot",
+                }),
+                isSel
+                  ? h("circle", {
+                      cx: n.x, cy: n.y, r: r + 7,
+                      fill: "none",
+                      stroke: "#9fb4ff",
+                      strokeWidth: 1.4,
+                      strokeDasharray: "4 5",
+                      className: "mesh-topo-orbit",
+                    })
+                  : null,
                 h("text", { x: n.x, y: n.y + r + 15, textAnchor: "middle", className: "mesh-topo-label" }, n.label),
                 n.sub ? h("text", { x: n.x, y: n.y + r + 27, textAnchor: "middle", className: "mesh-topo-sub" }, n.sub) : null,
               );
