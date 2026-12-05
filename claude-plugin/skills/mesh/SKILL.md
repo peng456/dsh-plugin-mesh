@@ -46,6 +46,9 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 1. 调 `mcp__mesh__mesh_run`：`{ peer: machine, task: 任务正文, agent?: 选定的 agentId }`。
 2. 它是**阻塞**调用：拿到回执后再回复。超时返回 `timedOut` 时，如实说「对端还没回」，建议稍后用 `mesh_inbox` 再查；**不要**自动重发（避免同一任务被执行两次），除非用户明确要求。
 3. 回执回复的格式：先说结论，再附关键细节（路径、版本、报错原文）；对端声明了 `timedOut`/等待确认（`waitingUser`）等状态时要原样说明。
+4. **长任务**（构建/安装/下载，预计 >2 分钟）：先 `mesh_run({ wait: false })` 拿到 `task_id`，
+   再用 `mesh_wait({ task_id })` 分段等，避免一个工具调用挂太久。
+5. 回执是 `pendingApproval`：说明对端还没点「允许」，直接告诉用户「已送达，等对方允许」，不要重试。
 
 ## 边界
 

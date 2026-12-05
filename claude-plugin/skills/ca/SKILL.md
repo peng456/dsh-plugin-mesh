@@ -52,4 +52,7 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
 `mcp__mesh__mesh_run({ peer, agent?, task })`，阻塞等回执：
 - 回执到了：先给结论，再附关键细节（路径、版本、报错原文）；
 - 超时（`timedOut`）：如实说「还没回来」，建议稍后用 `mesh_inbox` 再查，**不自动重发**。
+- **长任务**（构建/安装/下载，预计 >2 分钟）：先 `mesh_run({ wait: false })` 拿到 `task_id`，
+  再用 `mesh_wait({ task_id })` 分段等，避免一个工具调用挂太久。
+- 回执是 `pendingApproval`：说明对端还没点「允许」，直接告诉用户「已送达，等对方允许」，不要重试。
 - 对端 agent 列表为空：发送时省略 `agent`，并在回复里说明「对端版本较旧，交给默认 agent」。

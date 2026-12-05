@@ -46,9 +46,18 @@ export async function connectAsClient({ meshRoot, dshHome = "", profileDir = "",
 
 /** 对端列表（只读）：MCP resources 用。 */
 export async function listPeers({ socketPath, timeoutMs = 5000 }) {
+  const info = await listPeersInfo({ socketPath, timeoutMs });
+  return info.peers;
+}
+
+/** 对端 + 本机 agent 信息（交互模糊匹配用）。 */
+export async function listPeersInfo({ socketPath, timeoutMs = 5000 }) {
   const res = await udsRequest({ socketPath, message: { type: "peers" }, timeoutMs });
   if (!res || res.ok !== true) throw new Error(`读取对端列表失败：${res?.error ?? "无响应"}`);
-  return Array.isArray(res.peers) ? res.peers : [];
+  return {
+    peers: Array.isArray(res.peers) ? res.peers : [],
+    self: res.self ?? null,
+  };
 }
 
 /** 拉取该 agent 的收件箱（节点已投递的入站任务），拉过即清。 */
@@ -91,6 +100,51 @@ export async function dispatchAndWait({
   timeoutMs = 300_000,
   pollMs = 1000,
 }) {
+  const ack = await dispatchTask({
+    socketPath,
+    stableId,
+    peer,
+    task,
+    thread,
+    noWake,
+    toAgent,
+    sender,
+    fromSessionId,
+    toSessionId,
+    fromTurnId,
+    answers,
+  });
+  const taskId = ack.id;
+  // 对端把它挂成「待确认」：等它点允许之前**不会有回执**。别傻等到超时 ——
+  // 立刻如实返回，让用户知道球在对方那边（这是最常见的"以为卡住"场景）。
+  if (ack.pendingApproval === true) {
+    return {
+      pendingApproval: true,
+      taskId,
+      note: "对端还没允许这台机器：任务已送达，等对方在面板点「允许」后才会执行；之后用 mesh_inbox 或 mesh_wait 取结果",
+    };
+  }
+  return await waitForReply({ socketPath, agentId, taskId, timeoutMs, pollMs });
+}
+
+/**
+ * 只派发、不等回执（`wait:false`）。返回 `{ id, status, pendingApproval? }`。
+ * 长任务（构建/安装）用这条，配合 `waitForReply` 分段等。
+ */
+export async function dispatchTask({
+  socketPath,
+  stableId,
+  peer,
+  task,
+  thread = "",
+  noWake = false,
+  toAgent = "",
+  sender = null,
+  fromSessionId = "",
+  toSessionId = "",
+  fromTurnId = "",
+  answers = "",
+}) {
   const ack = await udsRequest({
     socketPath,
     message: {
@@ -113,7 +167,22 @@ export async function dispatchAndWait({
   if (ack?.type !== "task-ack" || !ack?.result?.ok) {
     throw new Error(`派发失败：${ack?.result?.error ?? ack?.error ?? "无响应"}`);
   }
-  const taskId = ack.result.id;
+  const r = ack.result;
+  return {
+    id: r.id,
+    status: r.status,
+    pendingApproval: r.pendingApproval === true,
+    agentCompatNote: r.agentCompatNote ?? "",
+    result: r,
+  };
+}
+
+/**
+ * 等某条已派发任务的回执（可按 id 分段等待）。超时返回 `{timedOut:true}`。
+ *
+ * @param {{socketPath: string, agentId: string, taskId: string, timeoutMs?: number, pollMs?: number}} input
+ */
+export async function waitForReply({ socketPath, agentId, taskId, timeoutMs = 120_000, pollMs = 1000 }) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const pending = await pollTasks({ socketPath, agentId });
@@ -121,5 +190,5 @@ export async function dispatchAndWait({
     if (reply) return reply;
     await sleep(pollMs);
   }
-  return { timedOut: true, taskId, note: "等回执超时，稍后可用 mesh_inbox 再查" };
+  return { timedOut: true, taskId, note: "等回执超时，稍后可用 mesh_inbox 或 mesh_wait 再查" };
 }
