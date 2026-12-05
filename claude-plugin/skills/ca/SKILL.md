@@ -22,8 +22,10 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
 
 ## 目标解析（与 /mesh 一致）
 
-1. 调 `mcp__mesh__mesh_peers`（`include_offline: false`）拿候选（机器 × agent；旧版对端给「机器名（默认 agent）」
-   一项；本机 agent 不进候选）。
+1. 调 `mcp__mesh__mesh_peers`（`include_offline: false`）拿候选，**以 agent 为单位**：
+   - 本机 agent（`local.agents`）**也要列出** —— 本机互发免审批；但**排除 `self: true` 的你自己**；
+   - 远端每台上报的 agent 各一项；旧版对端给「机器名（默认 agent）」一项。
+   标签统一 `机器 / 中文名（agentId）`。
 2. **精确匹配**优先（去首尾空格逐字符相等）。
 3. 匹配不到 → `mesh_peers({ query })` **模糊匹配**（机器名 / agentId / 中文名，中英文都行）。
 4. **每次都弹选择框**：候选 ≤4 全部列出；>4 先列前 3 项，第 4 项「更多…（还有 N 个）」翻页。
@@ -44,7 +46,10 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
 
 ## 执行
 
-1. `mcp__mesh__mesh_run({ peer, agent?, task })`，阻塞等回执。
+1. `mcp__mesh__mesh_run({ peer, agent?, task })`，阻塞等回执：
+   - 本机 agent → `{ peer: "local", agent }`；
+   - 远端 agent → `{ peer: 机器名, agent }`；
+   - 远端默认 agent → `{ peer: 机器名 }`（不带 agent）。
 2. 回执：先给结论，再附关键细节（路径、版本、报错原文）。
 3. 超时（`timedOut`）：如实说「还没回来」，建议稍后用 `mesh_inbox` 或 `mesh_wait` 再查，**不自动重发**。
 4. **长任务**（构建/安装/下载，预计 >2 分钟）：先 `mesh_run({ wait: false })` 拿 `task_id`，
