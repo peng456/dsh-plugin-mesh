@@ -2568,6 +2568,41 @@ window.__ModuleLoader__.load({
     const AT_SECTION = "Mesh 设备";
     let atPeersCache = { at: 0, rows: [] };
 
+    /**
+     * /mesh/api/state → @ 候选的行数据（纯函数，便于单测）。
+     *
+     * 本机 agent 以「local 行」参与：不要求 online（在线由 status 表达），只排除
+     * DSH 宿主自己（kind=dsh）和离线的；映射后必须保留 local 标记，否则候选会把
+     * 它当成一台"本机整机"（真踩过：filter 只认 online === true，本机行被丢掉）。
+     */
+    function atRowsFromState(j) {
+      const peers = j && Array.isArray(j.peers) ? j.peers : [];
+      const selfMachine = String((j && j.self && j.self.machine) || "").trim();
+      const locals = (j && Array.isArray(j.localAgents) ? j.localAgents : [])
+        .filter((a) => a && a.agentId && a.kind !== "dsh" && a.status !== "offline")
+        .map((a) => ({
+          machine: selfMachine,
+          address: "本机",
+          system: "本机",
+          user: "",
+          local: true,
+          agents: [{ agentId: String(a.agentId), label: String(a.label || a.kind || ""), kind: String(a.kind || "") }],
+        }));
+      return [...locals, ...peers]
+        .filter((p) => p && (p.online === true || p.local === true) && String(p.machine || "").trim())
+        .map((p) => ({
+          machine: String(p.machine).trim(),
+          address: p.local === true ? "本机" : peerAddress(p),
+          system: p.local === true ? "本机" : osInfoLabel(p),
+          user: String(p.user || "").trim(),
+          local: p.local === true,
+          agents: (Array.isArray(p.agents) ? p.agents : [])
+            .filter((a) => a && a.agentId)
+            .map((a) => ({ agentId: String(a.agentId), label: String(a.label || a.kind || ""), kind: String(a.kind || "") })),
+        }))
+        .sort((a, b) => a.machine.localeCompare(b.machine));
+    }
+
     /** 读一次在线设备列表（带短缓存）；失败沿用上一份缓存，不把错误抛给补全管线。 */
     async function loadOnlinePeers(signal) {
       if (atPeersCacheFresh()) return atPeersCache.rows;
@@ -2578,33 +2613,7 @@ window.__ModuleLoader__.load({
           ...(signal ? { signal } : {}),
         });
         const j = await r.json();
-        const peers = j && Array.isArray(j.peers) ? j.peers : [];
-        // 本机 agent：@ 也要能选到（本机互发免审批）；排除 DSH 宿主自己（kind=dsh）
-        // 与离线的。local 行只出 agent，不出"本机整机"。
-        const selfMachine = String((j && j.self && j.self.machine) || "").trim();
-        const locals = (j && Array.isArray(j.localAgents) ? j.localAgents : [])
-          .filter((a) => a && a.agentId && a.kind !== "dsh" && a.status !== "offline")
-          .map((a) => ({
-            machine: selfMachine,
-            address: "本机",
-            system: a.label || a.kind || "",
-            user: "",
-            local: true,
-            agents: [{ agentId: String(a.agentId), label: String(a.label || a.kind || ""), kind: String(a.kind || "") }],
-          }));
-        const rows = [...locals, ...peers]
-          .filter((p) => p && p.online === true && String(p.machine || "").trim())
-          .map((p) => ({
-            machine: String(p.machine).trim(),
-            address: peerAddress(p),
-            system: osInfoLabel(p),
-            user: String(p.user || "").trim(),
-            // 对端上报的 agent（旧版对端为空数组）：@ 里可以直接选到 agent 级。
-            agents: (Array.isArray(p.agents) ? p.agents : [])
-              .filter((a) => a && a.agentId)
-              .map((a) => ({ agentId: String(a.agentId), label: String(a.label || a.kind || ""), kind: String(a.kind || "") })),
-          }))
-          .sort((a, b) => a.machine.localeCompare(b.machine));
+        const rows = atRowsFromState(j);
         atPeersCache = { at: Date.now(), rows };
         return rows;
       } catch {
@@ -10481,6 +10490,7 @@ window.__ModuleLoader__.load({
       TopologyView,
       TopologyInfo,
       atCandidatesFromRows,
+      atRowsFromState,
       buildTopology,
       dshWebUrl,
       resolveWebUrl,
