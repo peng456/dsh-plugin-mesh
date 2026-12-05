@@ -1815,6 +1815,79 @@ window.__ModuleLoader__.load({
 .mesh-confirm-list { margin: 0 0 10px; padding-left: 18px; color: var(--mesh-muted); }
 .mesh-confirm-list li { margin: 2px 0; }
 .mesh-confirm-warn { color: var(--mesh-warn); font-size: 11.5px; margin: 0; }
+/* agent 拓扑 · 全屏管理页（暗色发光风格） */
+.mesh-topo-full {
+  position: fixed; inset: 0; z-index: 2147483000;
+  display: flex; flex-direction: column; color: #e6ebff;
+  background:
+    radial-gradient(900px 520px at 50% 8%, #1a2554 0%, rgba(16,22,44,0.6) 45%, rgba(7,10,20,0) 75%),
+    radial-gradient(1200px 800px at 50% 120%, #131a36 0%, #0a0f1f 55%, #070a14 100%);
+}
+.mesh-topo-full::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(140,160,255,0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(140,160,255,0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 45%, #000 35%, transparent 78%);
+}
+.mesh-topo-topbar { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+.mesh-topo-back {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  padding: 8px 12px; border-radius: 10px; color: #dfe6ff; font-size: 13px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(160,180,255,0.22);
+}
+.mesh-topo-back:hover { background: rgba(255,255,255,0.12); }
+.mesh-topo-title { display: flex; align-items: baseline; gap: 10px; }
+.mesh-topo-title-main { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
+.mesh-topo-title-sub { font-size: 12px; color: #8b94b3; }
+.mesh-topo-canvas { position: relative; flex: 1; overflow: hidden; }
+.mesh-topo-svg { display: block; width: 100%; height: 100%; }
+.mesh-topo-node { cursor: pointer; transition: opacity 0.18s ease; }
+.mesh-topo-node.is-dim { opacity: 0.3; }
+.mesh-topo-halo { opacity: 0.12; }
+.mesh-topo-node:hover .mesh-topo-halo { opacity: 0.3; }
+.mesh-topo-node.is-selected .mesh-topo-halo { opacity: 0.5; }
+.mesh-topo-node.is-self .mesh-topo-halo { animation: meshPulse 2.8s ease-in-out infinite; }
+.mesh-topo-node.is-off .mesh-topo-dot { opacity: 0.45; }
+@keyframes meshPulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.34; } }
+.mesh-topo-edge { stroke: rgba(150,170,255,0.38); stroke-width: 1.4; stroke-dasharray: 6 6; animation: meshFlow 3s linear infinite; }
+.mesh-topo-edge.is-agent { stroke: rgba(150,170,255,0.18); stroke-dasharray: 2 4; animation: none; }
+.mesh-topo-edge.is-off { stroke: rgba(140,150,180,0.25); stroke-dasharray: 4 6; animation: none; }
+@keyframes meshFlow { to { stroke-dashoffset: -24; } }
+.mesh-topo-label { font-size: 11px; fill: #e6ebff; font-weight: 600; }
+.mesh-topo-sub { font-size: 9.5px; fill: #8b94b3; }
+.mesh-topo-info {
+  position: absolute; right: 18px; top: 10px; width: 330px; max-height: calc(100% - 20px); overflow: auto;
+  padding: 14px 16px; border-radius: 14px; backdrop-filter: blur(14px);
+  background: rgba(16,22,44,0.82); border: 1px solid rgba(140,160,255,0.24);
+  box-shadow: 0 18px 40px rgba(0,0,0,0.45);
+}
+.mesh-topo-info-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.mesh-topo-info-dot { width: 9px; height: 9px; border-radius: 50%; background: #4fd1a5; box-shadow: 0 0 10px rgba(79,209,165,0.8); }
+.mesh-topo-info-dot.is-self { background: #6d8bff; box-shadow: 0 0 10px rgba(109,139,255,0.8); }
+.mesh-topo-info-dot.is-peer { background: #9aa4c7; box-shadow: 0 0 10px rgba(154,164,199,0.6); }
+.mesh-topo-info-dot.is-agent { background: #4fd1a5; }
+.mesh-topo-info-dot.is-off { background: #5a627e; box-shadow: none; }
+.mesh-topo-info-title { flex: 1; font-size: 14px; font-weight: 700; }
+.mesh-topo-info-close { background: none; border: 0; color: #8b94b3; font-size: 18px; line-height: 1; cursor: pointer; }
+.mesh-topo-info-row { display: flex; gap: 8px; padding: 3px 0; font-size: 12px; }
+.mesh-topo-info-key { flex: 0 0 68px; color: #8b94b3; }
+.mesh-topo-info-val { color: #e6ebff; word-break: break-all; }
+.mesh-topo-info-agents { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(140,160,255,0.16); }
+.mesh-topo-info-agents-title { margin-bottom: 6px; font-size: 11px; color: #8b94b3; }
+.mesh-topo-agent-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; font-size: 12px; }
+.mesh-topo-agent-name { font-weight: 600; }
+.mesh-topo-agent-id { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: #8b94b3; }
+.mesh-topo-agent-status { font-size: 10.5px; color: #8b94b3; }
+.mesh-topo-empty { margin: 0; font-size: 12px; line-height: 1.6; color: #8b94b3; }
+.mesh-topo-legend { position: relative; z-index: 2; display: flex; gap: 18px; padding: 10px 18px 16px; font-size: 11.5px; color: #8b94b3; }
+.mesh-topo-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.mesh-topo-legend-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.mesh-topo-legend-item i.is-self { background: #6d8bff; }
+.mesh-topo-legend-item i.is-peer { background: #9aa4c7; }
+.mesh-topo-legend-item i.is-agent { background: #4fd1a5; }
+.mesh-topo-legend-item i.is-off { background: #5a627e; }
 /* agent 拓扑图 */
 .mesh-topology-card { width: min(720px, 94vw); max-width: 720px; }
 .mesh-topology-wrap { margin: 4px 0 10px; background: color-mix(in srgb, var(--mesh-fg) 4%, transparent); border-radius: 10px; overflow: hidden; }
@@ -3884,7 +3957,7 @@ window.__ModuleLoader__.load({
         const ang = (Math.PI * 2 * i) / Math.max(la.length, 1) - Math.PI / 2;
         const x = cx + Math.cos(ang) * 64;
         const y = cy + Math.sin(ang) * 46;
-        nodes.push({ id: `agent:${a.agentId}`, kind: "agent", label: a.label || a.kind || a.agentId, sub: a.agentId, x, y, online: a.status !== "offline", status: a.status });
+        nodes.push({ id: `agent:${a.agentId}`, kind: "agent", label: a.label || a.kind || a.agentId, sub: a.agentId, x, y, online: a.status !== "offline", status: a.status, ownerSelf: true, agent: a });
         edges.push({ from: "self", to: `agent:${a.agentId}`, kind: "agent" });
       });
       // 远端节点环形分布
@@ -3895,7 +3968,7 @@ window.__ModuleLoader__.load({
         const x = cx + Math.cos(ang) * R;
         const y = cy + Math.sin(ang) * (R * 0.72);
         const pid = `peer:${p.id || p.machine}`;
-        nodes.push({ id: pid, kind: "peer", label: p.machine || "未命名", sub: p.host || "", x, y, online: !!p.online });
+        nodes.push({ id: pid, kind: "peer", label: p.machine || "未命名", sub: p.host || "", x, y, online: !!p.online, peer: p });
         edges.push({ from: "self", to: pid, kind: p.online ? "link" : "link-off" });
         const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
         const leaves = ags.length
@@ -3905,7 +3978,7 @@ window.__ModuleLoader__.load({
           const aa = (Math.PI * 2 * j) / Math.max(leaves.length, 1) - Math.PI / 2;
           const ax = x + Math.cos(aa) * 46;
           const ay = y + Math.sin(aa) * 34;
-          nodes.push({ id: a.id, kind: "agent", label: a.label, sub: a.sub, x: ax, y: ay, online: !!p.online, status: a.status });
+          nodes.push({ id: a.id, kind: "agent", label: a.label, sub: a.sub, x: ax, y: ay, online: !!p.online, status: a.status, peer: p, agent: ags.find((x) => `${pid}:${x.agentId}` === a.id) || null, legacy: !ags.length });
           edges.push({ from: pid, to: a.id, kind: "agent" });
         });
         pushNodes.push(pid);
@@ -3913,86 +3986,196 @@ window.__ModuleLoader__.load({
       return { width: W, height: H, nodes, edges };
     }
 
-    function TopologyDialog({ open, onClose, self, peers, localAgents }) {
+    /**
+     * 节点信息卡片：点击拓扑里的节点后展示。以**节点**为基点 —— 节点是主角，
+     * agent 是挂在它下面的成员。
+     */
+    function TopologyInfo({ node, onClose }) {
+      if (!node) return null;
+      const lines = [];
+      let agents = [];
+      let legacy = false;
+      if (node.kind === "self") {
+        lines.push(["角色", "本机节点"]);
+        if (node.selfHost) lines.push(["地址", node.selfHost]);
+        agents = node.localAgents || [];
+      } else if (node.kind === "peer") {
+        const p = node.peer || {};
+        lines.push(["状态", p.online ? "在线" : "离线"]);
+        if (p.host) lines.push(["地址", `${p.host}${p.port ? `:${p.port}` : ""}`]);
+        if (p.os) lines.push(["系统", osLabel(p.os)]);
+        if (p.version) lines.push(["版本", p.version]);
+        agents = Array.isArray(p.agents) ? p.agents : [];
+        legacy = agents.length === 0;
+      } else {
+        // agent 节点：展示它所属的节点 + 自身信息
+        const p = node.peer;
+        if (p) {
+          lines.push(["所属节点", p.machine || "未命名"]);
+          lines.push(["节点状态", p.online ? "在线" : "离线"]);
+        } else {
+          lines.push(["所属节点", "本机"]);
+        }
+        if (node.agent) {
+          if (node.agent.kind) lines.push(["类型", node.agent.kind]);
+          if (node.agent.agentId) lines.push(["agentId", node.agent.agentId]);
+          lines.push(["状态", node.agent.status === "busy" ? "忙" : node.agent.status === "offline" ? "离线" : "空闲"]);
+        }
+        legacy = node.legacy === true;
+      }
+      return h(
+        "aside",
+        { className: "mesh-topo-info", "data-topo-info": node.id },
+        h(
+          "div",
+          { className: "mesh-topo-info-head" },
+          h("span", { className: cls("mesh-topo-info-dot", `is-${node.kind}`, !node.online && "is-off") }),
+          h("span", { className: "mesh-topo-info-title" }, node.label),
+          onClose ? h("button", { type: "button", className: "mesh-topo-info-close", "aria-label": "关闭节点信息", onClick: onClose }, "×") : null,
+        ),
+        lines.map(([k, v], i) => h("div", { key: i, className: "mesh-topo-info-row" }, h("span", { className: "mesh-topo-info-key" }, k), h("span", { className: "mesh-topo-info-val" }, String(v)))),
+        h(
+          "div",
+          { className: "mesh-topo-info-agents" },
+          h("div", { className: "mesh-topo-info-agents-title" }, `agent${agents.length ? `（${agents.length}）` : ""}`),
+          agents.length
+            ? agents.map((a) =>
+                h(
+                  "div",
+                  { key: a.agentId, className: "mesh-topo-agent-row" },
+                  h("span", { className: cls("mesh-topo-info-dot", "is-agent", a.status === "offline" && "is-off") }),
+                  h("span", { className: "mesh-topo-agent-name" }, a.label || a.kind || a.agentId),
+                  h("span", { className: "mesh-topo-agent-id" }, a.agentId),
+                  h("span", { className: "mesh-topo-agent-status" }, a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲"),
+                ),
+              )
+            : h("p", { className: "mesh-topo-empty" }, legacy ? "对端版本较旧，没有上报 agent；派活会交给它的默认 agent。" : "这个节点上还没有注册 agent。"),
+        ),
+      );
+    }
+
+    /**
+     * 全屏 Mesh 管理页：以节点为基点的拓扑。
+     *  · 点击节点 → 右侧节点信息卡（节点 + 它下面的多个 agent）
+     *  · 左上角「返回」，Esc 也可退出；点空白处取消选中
+     *  · 暗色发光背景、脉冲节点、流动连线（纯 CSS/SVG，不引第三方库）
+     */
+    function TopologyView({ open, onClose, self, peers, localAgents, initialSelected }) {
+      const [selected, setSelected] = react.useState(initialSelected || "");
       react.useEffect(() => {
         if (!open) return undefined;
-        const onKey = (e) => e && e.key === "Escape" && onClose && onClose();
+        const onKey = (e) => {
+          if (!e) return;
+          if (e.key === "Escape") {
+            if (selected) setSelected("");
+            else onClose && onClose();
+          }
+        };
         const target = typeof window !== "undefined" ? window : null;
         target?.addEventListener?.("keydown", onKey);
         return () => target?.removeEventListener?.("keydown", onKey);
-      }, [open, onClose]);
+      }, [open, selected, onClose]);
       if (!open) return null;
+
       const { width, height, nodes, edges } = buildTopology({ self, peers, localAgents });
+      // 节点自身可携带的数据（buildTopology 已带上 peer/agent；本机需要补地址）
+      const selfNode = nodes.find((n) => n.kind === "self");
+      if (selfNode) {
+        selfNode.selfHost = self && self.host ? `${self.host}${self.port ? `:${self.port}` : ""}` : "";
+        selfNode.localAgents = (Array.isArray(localAgents) ? localAgents : []).filter((a) => a && a.agentId);
+      }
       const byId = new Map(nodes.map((n) => [n.id, n]));
-      const color = (n) => (n.kind === "self" ? "var(--mesh-accent, #4d6bfe)" : n.kind === "peer" ? (n.online ? "var(--mesh-fg)" : "var(--mesh-muted)") : n.online ? "var(--mesh-ok, #16a34a)" : "var(--mesh-muted)");
+      const selectedNode = byId.get(selected) || null;
+      const dim = (n) => selected && n.id !== selected && !(n.kind === "agent" && n.peer && selected === `peer:${n.peer.id || n.peer.machine}`);
+      const kinds = {
+        self: "var(--mesh-topo-self, #6d8bff)",
+        peer: "var(--mesh-topo-peer, #9aa4c7)",
+        agent: "var(--mesh-topo-agent, #4fd1a5)",
+      };
       return h(
         "div",
-        {
-          className: "mesh-confirm-layer",
-          role: "dialog",
-          "aria-modal": "true",
-          "aria-label": "agent 拓扑图",
-          "data-mesh-topology": "",
-          onClick: (e) => e.target === e.currentTarget && onClose && onClose(),
-        },
+        { className: "mesh-topo-full", role: "dialog", "aria-modal": "true", "aria-label": "Mesh 管理 · agent 拓扑", "data-mesh-topology": "" },
+        h(
+          "header",
+          { className: "mesh-topo-topbar" },
+          h(
+            "button",
+            { type: "button", className: "mesh-topo-back", onClick: onClose, "aria-label": "返回 Mesh 面板" },
+            h(Icon, { name: "back", size: 15 }),
+            h("span", null, "返回"),
+          ),
+          h(
+            "div",
+            { className: "mesh-topo-title" },
+            h("span", { className: "mesh-topo-title-main" }, "Mesh 管理"),
+            h("span", { className: "mesh-topo-title-sub" }, `${nodes.filter((n) => n.kind === "agent").length} agent · ${peers.length} 节点 · 点击节点查看详情`),
+          ),
+        ),
         h(
           "div",
-          { className: "mesh-confirm-card mesh-topology-card" },
+          { className: "mesh-topo-canvas", onClick: (e) => e.target === e.currentTarget && setSelected("") },
           h(
-            "div",
-            { className: "mesh-confirm-head" },
-            h("span", { className: "mesh-confirm-icon" }, h(Icon, { name: "mesh", size: 16 })),
+            "svg",
+            { viewBox: `0 0 ${width} ${height}`, className: "mesh-topo-svg", role: "img", "aria-label": "agent 网络拓扑" },
             h(
-              "div",
-              { className: "mesh-confirm-titles" },
-              h("div", { className: "mesh-confirm-title" }, "agent 拓扑"),
-              h("div", { className: "mesh-confirm-sub" }, `${nodes.filter((n) => n.kind === "agent").length} 个 agent · ${peers.length} 个节点`),
+              "defs",
+              null,
+              h("radialGradient", { id: "meshTopoGlow", cx: "50%", cy: "50%", r: "60%" },
+                h("stop", { offset: "0%", stopColor: "#3b4b8f", stopOpacity: "0.55" }),
+                h("stop", { offset: "100%", stopColor: "#0b1020", stopOpacity: "0" }),
+              ),
             ),
+            h("circle", { cx: width / 2, cy: height / 2, r: 240, fill: "url(#meshTopoGlow)" }),
+            edges.map((e, i) => {
+              const a = byId.get(e.from);
+              const b = byId.get(e.to);
+              if (!a || !b) return null;
+              return h("line", {
+                key: `e${i}`,
+                x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                className: cls("mesh-topo-edge", e.kind === "agent" ? "is-agent" : e.kind === "link-off" ? "is-off" : "is-link"),
+              });
+            }),
+            nodes.map((n) => {
+              const r = n.kind === "self" ? 30 : n.kind === "peer" ? 20 : 12;
+              const isSel = n.id === selected;
+              return h(
+                "g",
+                {
+                  key: n.id,
+                  className: cls("mesh-topo-node", n.kind === "self" && "is-self", isSel && "is-selected", !n.online && "is-off", dim(n) && "is-dim"),
+                  "data-topo-kind": n.kind,
+                  "data-topo-id": n.id,
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-label": `${n.label}${n.kind === "agent" ? "（agent）" : n.kind === "self" ? "（本机节点）" : "（节点）"}`,
+                  onClick: (ev) => {
+                    if (ev && ev.stopPropagation) ev.stopPropagation();
+                    setSelected(n.id);
+                  },
+                  onKeyDown: (ev) => {
+                    if (ev && (ev.key === "Enter" || ev.key === " ")) {
+                      ev.preventDefault();
+                      setSelected(n.id);
+                    }
+                  },
+                },
+                h("circle", { cx: n.x, cy: n.y, r: r + 6, className: "mesh-topo-halo", fill: kinds[n.kind] }),
+                h("circle", { cx: n.x, cy: n.y, r, fill: kinds[n.kind], className: "mesh-topo-dot" }),
+                h("text", { x: n.x, y: n.y + r + 15, textAnchor: "middle", className: "mesh-topo-label" }, n.label),
+                n.sub ? h("text", { x: n.x, y: n.y + r + 27, textAnchor: "middle", className: "mesh-topo-sub" }, n.sub) : null,
+              );
+            }),
           ),
-          h(
-            "div",
-            { className: "mesh-topology-wrap" },
-            h(
-              "svg",
-              { viewBox: `0 0 ${width} ${height}`, className: "mesh-topology-svg", role: "img", "aria-label": "agent 网络拓扑" },
-              edges.map((e, i) => {
-                const a = byId.get(e.from);
-                const b = byId.get(e.to);
-                if (!a || !b) return null;
-                return h("line", {
-                  key: `e${i}`,
-                  x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-                  className: cls("mesh-topo-edge", e.kind === "agent" ? "is-agent" : e.kind === "link-off" ? "is-off" : "is-link"),
-                });
-              }),
-              nodes.map((n) => {
-                const r = n.kind === "self" ? 26 : n.kind === "peer" ? 18 : 11;
-                return h(
-                  "g",
-                  { key: n.id, className: "mesh-topo-node", "data-topo-kind": n.kind },
-                  h("circle", { cx: n.x, cy: n.y, r, fill: color(n), opacity: n.online ? 0.92 : 0.45 }),
-                  h(
-                    "text",
-                    { x: n.x, y: n.y + r + 13, textAnchor: "middle", className: "mesh-topo-label" },
-                    n.label,
-                  ),
-                  n.sub
-                    ? h("text", { x: n.x, y: n.y + r + 25, textAnchor: "middle", className: "mesh-topo-sub" }, n.sub)
-                    : null,
-                );
-              }),
-            ),
-          ),
-          h(
-            "p",
-            { className: "mesh-confirm-text" },
-            "线：本机↔对端（节点间）、节点↔agent（隶属）。灰色 = 离线；旧版对端不报 agent 时画一个「默认 agent」。",
-          ),
-          h(
-            "div",
-            { className: "mesh-confirm-foot" },
-            h(Button, { variant: "ghost", onClick: onClose }, "关闭"),
-          ),
+          h(TopologyInfo, { node: selectedNode, onClose: () => setSelected("") }),
+        ),
+        h(
+          "footer",
+          { className: "mesh-topo-legend" },
+          h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-self" }), "本机节点"),
+          h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-peer" }), "节点"),
+          h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-agent" }), "agent"),
+          h("span", { className: "mesh-topo-legend-item" }, h("i", { className: "is-off" }), "离线"),
         ),
       );
     }
@@ -9090,7 +9273,7 @@ window.__ModuleLoader__.load({
               },
             })
           : null,
-        h(TopologyDialog, {
+        h(TopologyView, {
           open: topoOpen,
           onClose: () => setTopoOpen(false),
           self,
@@ -10081,7 +10264,8 @@ window.__ModuleLoader__.load({
       DeviceRow,
       ForgetPeerButton,
       ConfirmForgetDialog,
-      TopologyDialog,
+      TopologyView,
+      TopologyInfo,
       buildTopology,
       dshWebUrl,
       resolveWebUrl,
