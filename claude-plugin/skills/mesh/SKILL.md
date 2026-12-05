@@ -14,14 +14,14 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 
 ```
 /mesh hos 报一下状态
-/mesh lipeng-mac/claude-code:default 跑一下构建，把报错发回来
+/mesh lipeng-mac/claude-code:desktop 跑一下构建，把报错发回来
 /mesh                        ← 不写目标：弹选择框（机器 × agent）→ 再弹内容
 ```
 
 > 需要"先选 agent 再派活"的引导式流程，可用 `/ca`（choose agent）：它与本技能
 > 规则一致，只是以 agent 选择为第一步。
 
-- 目标形如 `machine` 或 `machine/agent`。**只在第一个 `/` 处切分**（agentId 里可能有 `:`，如 `claude-code:default`）。
+- 目标形如 `machine` 或 `machine/agent`。**只在第一个 `/` 处切分**（agentId 里可能有 `:`，如 `claude-code:desktop`）。
 - 任务正文为空 → 不能派发：用 `AskUserQuestion` 问「要发什么内容？」（3 个常用模板 + 「其他」直接输入）。
 
 ## 解析与匹配规则（必须严格遵守）
@@ -64,7 +64,7 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 `local`（或本机机器名），`agent` 写目标 agentId：
 
 ```
-/mesh local/claude-code:default 把构建结果整理一下
+/mesh local/claude-code:cli 把构建结果整理一下
 ```
 
 - 目标必须精确（agentId 或 stableId）；匹配不到会报错并列出本机 agent，不猜。
