@@ -1815,6 +1815,15 @@ window.__ModuleLoader__.load({
 .mesh-confirm-list { margin: 0 0 10px; padding-left: 18px; color: var(--mesh-muted); }
 .mesh-confirm-list li { margin: 2px 0; }
 .mesh-confirm-warn { color: var(--mesh-warn); font-size: 11.5px; margin: 0; }
+/* agent 拓扑图 */
+.mesh-topology-card { width: min(720px, 94vw); max-width: 720px; }
+.mesh-topology-wrap { margin: 4px 0 10px; background: color-mix(in srgb, var(--mesh-fg) 4%, transparent); border-radius: 10px; overflow: hidden; }
+.mesh-topology-svg { display: block; width: 100%; height: auto; }
+.mesh-topo-edge { stroke: color-mix(in srgb, var(--mesh-fg) 26%, transparent); stroke-width: 1.4; }
+.mesh-topo-edge.is-agent { stroke: color-mix(in srgb, var(--mesh-fg) 16%, transparent); stroke-dasharray: 3 3; stroke-width: 1; }
+.mesh-topo-edge.is-off { stroke: color-mix(in srgb, var(--mesh-muted) 40%, transparent); stroke-dasharray: 4 4; }
+.mesh-topo-label { font-size: 10.5px; fill: var(--mesh-fg); }
+.mesh-topo-sub { font-size: 9px; fill: var(--mesh-muted); }
 .mesh-confirm-foot {
   display: flex; gap: 8px; justify-content: flex-end;
   padding: 12px 18px 16px; border-top: 1px solid var(--mesh-line);
@@ -3848,6 +3857,141 @@ window.__ModuleLoader__.load({
             { className: "mesh-confirm-foot" },
             h(Button, { variant: "ghost", onClick: onCancel, disabled: busy }, "取消"),
             h(Button, { variant: "danger-fill", icon: "trash", loading: busy, onClick: () => onConfirm(peer) }, "删除"),
+          ),
+        ),
+      );
+    }
+
+
+    /**
+     * agent 拓扑图：本机节点 + 它的 agent，远端节点 + 它们上报的 agent（旧版对端
+     * 画一个「默认 agent」）。纯 SVG，不引第三方库。
+     */
+    function buildTopology({ self, peers = [], localAgents = [] } = {}) {
+      const W = 660;
+      const H = 400;
+      const cx = W / 2;
+      const cy = H / 2;
+      const nodes = [];
+      const edges = [];
+      const pushNodes = [];
+      // 本机
+      const selfName = (self && self.machine) || "本机";
+      nodes.push({ id: "self", kind: "self", label: selfName, sub: "本机", x: cx, y: cy, online: true });
+      // 本机 agent 环形分布
+      const la = (Array.isArray(localAgents) ? localAgents : []).filter((a) => a && a.agentId);
+      la.forEach((a, i) => {
+        const ang = (Math.PI * 2 * i) / Math.max(la.length, 1) - Math.PI / 2;
+        const x = cx + Math.cos(ang) * 64;
+        const y = cy + Math.sin(ang) * 46;
+        nodes.push({ id: `agent:${a.agentId}`, kind: "agent", label: a.label || a.kind || a.agentId, sub: a.agentId, x, y, online: a.status !== "offline", status: a.status });
+        edges.push({ from: "self", to: `agent:${a.agentId}`, kind: "agent" });
+      });
+      // 远端节点环形分布
+      const ps = Array.isArray(peers) ? peers : [];
+      const R = Math.min(150, 90 + ps.length * 10);
+      ps.forEach((p, i) => {
+        const ang = (Math.PI * 2 * i) / Math.max(ps.length, 1) - Math.PI / 2;
+        const x = cx + Math.cos(ang) * R;
+        const y = cy + Math.sin(ang) * (R * 0.72);
+        const pid = `peer:${p.id || p.machine}`;
+        nodes.push({ id: pid, kind: "peer", label: p.machine || "未命名", sub: p.host || "", x, y, online: !!p.online });
+        edges.push({ from: "self", to: pid, kind: p.online ? "link" : "link-off" });
+        const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
+        const leaves = ags.length
+          ? ags.map((a) => ({ id: `${pid}:${a.agentId}`, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status }))
+          : [{ id: `${pid}:default`, label: "默认 agent", sub: "", status: "" }];
+        leaves.forEach((a, j) => {
+          const aa = (Math.PI * 2 * j) / Math.max(leaves.length, 1) - Math.PI / 2;
+          const ax = x + Math.cos(aa) * 46;
+          const ay = y + Math.sin(aa) * 34;
+          nodes.push({ id: a.id, kind: "agent", label: a.label, sub: a.sub, x: ax, y: ay, online: !!p.online, status: a.status });
+          edges.push({ from: pid, to: a.id, kind: "agent" });
+        });
+        pushNodes.push(pid);
+      });
+      return { width: W, height: H, nodes, edges };
+    }
+
+    function TopologyDialog({ open, onClose, self, peers, localAgents }) {
+      react.useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e) => e && e.key === "Escape" && onClose && onClose();
+        const target = typeof window !== "undefined" ? window : null;
+        target?.addEventListener?.("keydown", onKey);
+        return () => target?.removeEventListener?.("keydown", onKey);
+      }, [open, onClose]);
+      if (!open) return null;
+      const { width, height, nodes, edges } = buildTopology({ self, peers, localAgents });
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      const color = (n) => (n.kind === "self" ? "var(--mesh-accent, #4d6bfe)" : n.kind === "peer" ? (n.online ? "var(--mesh-fg)" : "var(--mesh-muted)") : n.online ? "var(--mesh-ok, #16a34a)" : "var(--mesh-muted)");
+      return h(
+        "div",
+        {
+          className: "mesh-confirm-layer",
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-label": "agent 拓扑图",
+          "data-mesh-topology": "",
+          onClick: (e) => e.target === e.currentTarget && onClose && onClose(),
+        },
+        h(
+          "div",
+          { className: "mesh-confirm-card mesh-topology-card" },
+          h(
+            "div",
+            { className: "mesh-confirm-head" },
+            h("span", { className: "mesh-confirm-icon" }, h(Icon, { name: "mesh", size: 16 })),
+            h(
+              "div",
+              { className: "mesh-confirm-titles" },
+              h("div", { className: "mesh-confirm-title" }, "agent 拓扑"),
+              h("div", { className: "mesh-confirm-sub" }, `${nodes.filter((n) => n.kind === "agent").length} 个 agent · ${peers.length} 个节点`),
+            ),
+          ),
+          h(
+            "div",
+            { className: "mesh-topology-wrap" },
+            h(
+              "svg",
+              { viewBox: `0 0 ${width} ${height}`, className: "mesh-topology-svg", role: "img", "aria-label": "agent 网络拓扑" },
+              edges.map((e, i) => {
+                const a = byId.get(e.from);
+                const b = byId.get(e.to);
+                if (!a || !b) return null;
+                return h("line", {
+                  key: `e${i}`,
+                  x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                  className: cls("mesh-topo-edge", e.kind === "agent" ? "is-agent" : e.kind === "link-off" ? "is-off" : "is-link"),
+                });
+              }),
+              nodes.map((n) => {
+                const r = n.kind === "self" ? 26 : n.kind === "peer" ? 18 : 11;
+                return h(
+                  "g",
+                  { key: n.id, className: "mesh-topo-node", "data-topo-kind": n.kind },
+                  h("circle", { cx: n.x, cy: n.y, r, fill: color(n), opacity: n.online ? 0.92 : 0.45 }),
+                  h(
+                    "text",
+                    { x: n.x, y: n.y + r + 13, textAnchor: "middle", className: "mesh-topo-label" },
+                    n.label,
+                  ),
+                  n.sub
+                    ? h("text", { x: n.x, y: n.y + r + 25, textAnchor: "middle", className: "mesh-topo-sub" }, n.sub)
+                    : null,
+                );
+              }),
+            ),
+          ),
+          h(
+            "p",
+            { className: "mesh-confirm-text" },
+            "线：本机↔对端（节点间）、节点↔agent（隶属）。灰色 = 离线；旧版对端不报 agent 时画一个「默认 agent」。",
+          ),
+          h(
+            "div",
+            { className: "mesh-confirm-foot" },
+            h(Button, { variant: "ghost", onClick: onClose }, "关闭"),
           ),
         ),
       );
@@ -8246,6 +8390,7 @@ window.__ModuleLoader__.load({
       const dragRef = react.useRef({ draggingId: null, dropId: null, resizingId: null });
       const [resizing, setResizing] = react.useState(null);
       const [editor, setEditor] = react.useState(null);
+      const [topoOpen, setTopoOpen] = react.useState(false);
       const cfg = (state && state.config) || {};
       // 与「设备」页同一套两级审批：主页的设备卡也能直接开关。
       const approval = approvalPolicy || (state && state.approvalPolicy) || { mode: "allow", peers: {} };
@@ -8699,7 +8844,8 @@ window.__ModuleLoader__.load({
               react.Fragment,
               null,
               h(Button, { variant: "secondary", icon: "scan", loading: scanning, onClick: onScan }, "局域网探测"),
-              h(Button, { variant: "primary", icon: "device", onClick: onDevices }, "查看设备"),
+              h(Button, { variant: "ghost", icon: "mesh", onClick: () => setTopoOpen(true) }, "agent 拓扑"),
+              h(Button, { variant: "primary", icon: "device", onClick: onDevices }, "查看 agent"),
             ),
           });
         }
@@ -8944,6 +9090,13 @@ window.__ModuleLoader__.load({
               },
             })
           : null,
+        h(TopologyDialog, {
+          open: topoOpen,
+          onClose: () => setTopoOpen(false),
+          self,
+          peers,
+          localAgents,
+        }),
       );
     }
 
@@ -9928,6 +10081,8 @@ window.__ModuleLoader__.load({
       DeviceRow,
       ForgetPeerButton,
       ConfirmForgetDialog,
+      TopologyDialog,
+      buildTopology,
       dshWebUrl,
       resolveWebUrl,
       openDshWebPage,
