@@ -2579,7 +2579,20 @@ window.__ModuleLoader__.load({
         });
         const j = await r.json();
         const peers = j && Array.isArray(j.peers) ? j.peers : [];
-        const rows = peers
+        // 本机 agent：@ 也要能选到（本机互发免审批）；排除 DSH 宿主自己（kind=dsh）
+        // 与离线的。local 行只出 agent，不出"本机整机"。
+        const selfMachine = String((j && j.self && j.self.machine) || "").trim();
+        const locals = (j && Array.isArray(j.localAgents) ? j.localAgents : [])
+          .filter((a) => a && a.agentId && a.kind !== "dsh" && a.status !== "offline")
+          .map((a) => ({
+            machine: selfMachine,
+            address: "本机",
+            system: a.label || a.kind || "",
+            user: "",
+            local: true,
+            agents: [{ agentId: String(a.agentId), label: String(a.label || a.kind || ""), kind: String(a.kind || "") }],
+          }));
+        const rows = [...locals, ...peers]
           .filter((p) => p && p.online === true && String(p.machine || "").trim())
           .map((p) => ({
             machine: String(p.machine).trim(),
@@ -2634,12 +2647,14 @@ window.__ModuleLoader__.load({
           String(row.address || "").toLocaleLowerCase().includes(needle) ||
           agents.some((a) => `${a.agentId} ${a.label || ""}`.toLocaleLowerCase().includes(needle));
         if (!hit) continue;
-        out.push({
-          name: machine,
-          description: [row.address, row.system, row.user ? `user=${row.user}` : ""].filter(Boolean).join(" · "),
-          section: AT_SECTION,
-          value: machine,
-        });
+        if (row.local !== true) {
+          out.push({
+            name: machine,
+            description: [row.address, row.system, row.user ? `user=${row.user}` : ""].filter(Boolean).join(" · "),
+            section: AT_SECTION,
+            value: machine,
+          });
+        }
         for (const a of agents) {
           out.push({
             name: `${machine}/${a.agentId}`,
