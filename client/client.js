@@ -8420,6 +8420,82 @@ window.__ModuleLoader__.load({
       };
       const metricLabel = (metric) => (HOME_METRICS.find((m) => m.value === metric) || HOME_METRICS[0]).label;
 
+      // 本机 agent（节点注册表）：概览与 agent 卡片都要展示。
+      const localAgents = (state && Array.isArray(state.localAgents) ? state.localAgents : []).filter((a) => a && a.agentId);
+      const selfName = (self && self.machine) || "本机";
+
+      /**
+       * 按 agent 展开的卡片行：本机 agent 在前，远端按对端上报的 agents 展开；
+       * 旧版对端不报 agents → 一行「机器名（默认 agent）」。
+       */
+      const agentRows = (filter) => {
+        const rows = [];
+        for (const a of localAgents) {
+          rows.push({
+            key: `local:${a.agentId}`,
+            label: a.label || a.kind || a.agentId,
+            machine: selfName,
+            agentId: a.agentId,
+            status: a.status,
+            online: true,
+            local: true,
+          });
+        }
+        for (const p of peers.filter((x) => filter !== "online" || x.online)) {
+          const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
+          if (ags.length) {
+            for (const a of ags) {
+              rows.push({
+                key: `${p.id}:${a.agentId}`,
+                label: a.label || a.kind || a.agentId,
+                machine: p.machine,
+                agentId: a.agentId,
+                status: a.status,
+                online: !!p.online,
+                local: false,
+                peer: p,
+              });
+            }
+          } else {
+            rows.push({
+              key: p.id,
+              label: p.machine || "未命名节点",
+              machine: p.machine,
+              agentId: "",
+              status: "",
+              online: !!p.online,
+              local: false,
+              legacy: true,
+              peer: p,
+            });
+          }
+        }
+        return rows;
+      };
+
+      const miniAgentRows = (filter) => {
+        const rows = agentRows(filter);
+        if (!rows.length) {
+          return h("p", { className: "mesh-card-text" }, "还没有发现 agent。本机 CC / Codex 启动后会自动出现；远端装上新版也会上报。");
+        }
+        return rows.slice(0, 5).map((r) =>
+          h(
+            "div",
+            { key: r.key, className: "mesh-mini-row", "data-mesh-agent": r.agentId || "" },
+            h(Dot, { kind: r.online ? "ok" : "idle" }),
+            h("span", { className: "mesh-mini-name" }, r.label),
+            h(
+              "span",
+              { className: "mesh-mini-meta" },
+              r.local ? "本机" : r.legacy ? "默认 agent" : `${r.machine}${r.agentId ? ` · ${r.agentId}` : ""}`,
+            ),
+            !r.local && r.peer && onForget
+              ? h(ForgetPeerButton, { peer: r.peer, onForget, busy: forgetBusy === r.peer.id, variant: "mini" })
+              : null,
+          ),
+        );
+      };
+
       const miniPeers = (filter) => {
         const list = peers.filter((p) => filter !== "online" || p.online);
         return list.length
@@ -8567,7 +8643,7 @@ window.__ModuleLoader__.load({
                 }),
               ),
             );
-            children = miniPeers(card.filter);
+            children = miniAgentRows(card.filter);
             footer = h(Button, { variant: "ghost", size: "sm", icon: "device", onClick: onDevices }, "查看全部设备");
           } else {
             const list = tasks.filter((t) => card.filter === "all" || t.dir === card.filter);
@@ -8605,11 +8681,18 @@ window.__ModuleLoader__.load({
               h(
                 "div",
                 { className: "mesh-hero-stats" },
-                h(HomeStat, { label: "在线设备", value: `${online} / ${peers.length}` }),
+                h(HomeStat, { label: "在线节点", value: `${online} / ${peers.length}` }),
+                h(HomeStat, { label: "本机 agent", value: `${localAgents.length}` }),
                 h(HomeStat, { label: "配对码", value: cfg.requirePairing ? "开" : "关" }),
                 h(HomeStat, { label: "跨网络", value: tsnet ? phase.label : "未启用" }),
-                h(HomeStat, { label: "更新", value: ago(lastOk, now) }),
               ),
+              localAgents.length
+                ? h(
+                    "p",
+                    { className: "mesh-card-text", "data-mesh-local-agents": "" },
+                    `本机 agent：${localAgents.map((a) => a.label || a.kind || a.agentId).join("、")}`,
+                  )
+                : null,
               h(HomeSwitchBar, { sw: state && state.switch, push, reload }),
             ),
             footer: h(
@@ -8622,12 +8705,13 @@ window.__ModuleLoader__.load({
         }
 
         if (card.id === "devices") {
+          const rows = agentRows("all");
           return h(BoardCard, {
             ...common,
-            subtitle: `${peers.length} 台其他设备`,
-            status: h(Badge, { kind: online ? "ok" : "muted" }, `${online} 在线`),
-            children: miniPeers("all"),
-            footer: h(Button, { variant: "ghost", size: "sm", icon: "device", onClick: onDevices }, "查看全部设备"),
+            subtitle: `${rows.length} 个 agent`,
+            status: h(Badge, { kind: online ? "ok" : "muted" }, `${online} 节点在线`),
+            children: miniAgentRows("all"),
+            footer: h(Button, { variant: "ghost", size: "sm", icon: "device", onClick: onDevices }, "查看全部 agent"),
           });
         }
 
