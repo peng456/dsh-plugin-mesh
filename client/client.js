@@ -47,7 +47,7 @@ window.__ModuleLoader__.load({
     const HOME_PREF_KEY = "mesh.home.v1";
     const HOME_CARDS = [
       { id: "overview", title: "概览", icon: "mesh", full: true },
-      { id: "devices", title: "设备", icon: "device" },
+      { id: "devices", title: "agent", icon: "device" },
       { id: "tasks", title: "最近任务", icon: "tasks" },
       { id: "pairing", title: "配对码", icon: "key" },
       { id: "tsnet", title: "互联网组网", icon: "tailscale" },
@@ -60,7 +60,7 @@ window.__ModuleLoader__.load({
       { value: "note", label: "便签", icon: "note" },
       { value: "link", label: "链接", icon: "link" },
       { value: "status", label: "指标", icon: "activity" },
-      { value: "peers", label: "设备", icon: "device" },
+      { value: "peers", label: "agent", icon: "device" },
       { value: "tasks", label: "任务", icon: "tasks" },
     ];
     const CUSTOM_ICONS = ["note", "link", "activity", "device", "tasks", "key", "tailscale", "terminal", "home", "focus"];
@@ -3957,7 +3957,7 @@ window.__ModuleLoader__.load({
           "div",
           { className: "mesh-pane-head" },
           // tab 已经叫「设备」了，这里只留台数，不再重复标题。
-          h("span", { className: "mesh-pane-title" }, `${peers.length} 台设备`),
+          h("span", { className: "mesh-pane-title" }, `${peers.length} 个节点`),
           // 全局审批开关：打开后每台陌生设备派活都要手动允许。
           h(
             "span",
@@ -3984,7 +3984,7 @@ window.__ModuleLoader__.load({
                 h(DeviceRow, { peer: selfPeer, isSelf: true, active: selectedId === "self", onSelect, onWeb, onSsh, now, index: 0 }),
               )
             : null,
-          h("div", { className: "mesh-list-heading" }, "其他设备"),
+          h("div", { className: "mesh-list-heading" }, "其他节点"),
           peers.length
             ? peers.map((p, i) =>
                 h(DeviceRow, {
@@ -4005,7 +4005,7 @@ window.__ModuleLoader__.load({
             : h(
                 "div",
                 { className: "mesh-list-empty" },
-                h("div", null, "还没有发现其他设备。"),
+                h("div", null, "还没有发现其他节点。"),
                 h("div", { style: { marginTop: 8 } },
                   onDemo
                     ? h(Button, { variant: "primary", size: "sm", icon: "arrowOut", onClick: onDemo }, "看 60 秒演示")
@@ -4077,7 +4077,7 @@ window.__ModuleLoader__.load({
             h(
               "div",
               { className: "mesh-detail-copy" },
-              h("div", { className: "mesh-eyebrow" }, isSelf ? "本机" : "设备"),
+              h("div", { className: "mesh-eyebrow" }, isSelf ? "本机" : "节点"),
               h("h1", { className: "mesh-h1" }, peer.machine || "未命名设备", isSelf ? h(Badge, { kind: "accent" }, "本机") : null),
               h(
                 "div",
@@ -7122,7 +7122,7 @@ window.__ModuleLoader__.load({
               : h(
                   "div",
                   null,
-                  h("p", { className: "mesh-card-text" }, "还没有发现其他设备。扫描本网段，或让对方也打开 Mesh。"),
+                  h("p", { className: "mesh-card-text" }, "还没有发现其他节点。扫描本网段，或让对方也打开 Mesh。"),
                   onDemo
                     ? h(Button, { variant: "secondary", size: "sm", icon: "arrowOut", onClick: onDemo }, "看演示：一次派发长什么样")
                     : null,
@@ -8441,7 +8441,7 @@ window.__ModuleLoader__.load({
                 ),
               ),
             )
-          : h("p", { className: "mesh-card-text" }, "还没有发现其他设备。扫描本网段，或让对方也打开 Mesh。");
+          : h("p", { className: "mesh-card-text" }, "还没有发现其他节点。扫描本网段，或让对方也打开 Mesh。");
       };
       const miniTasks = (filter) => {
         const list = tasks.filter((t) => filter === "all" || t.dir === filter);
@@ -8506,7 +8506,7 @@ window.__ModuleLoader__.load({
             );
           } else if (card.type === "peers") {
             const list = peers.filter((p) => card.filter !== "online" || p.online);
-            subtitle = `${list.length} 台${card.filter === "online" ? "在线" : "设备"}`;
+            subtitle = `${list.length} ${card.filter === "online" ? "个在线节点" : "个节点"}`;
             // 全局审批开关也放在主页设备卡里（不只是「设备」页）。
             status = h(
               react.Fragment,
@@ -8827,7 +8827,7 @@ window.__ModuleLoader__.load({
     function TopBar({ view, onView, online, total, taskCount, error, lastOk, now, refreshing, onRefresh, scanning, onScan, disabled, busy, focus, onToggleFocus, onTransfer, transferActive, onLog, transferCount, onExit }) {
       const tabs = [
         { value: "home", label: "主页", icon: "home" },
-        { value: "devices", label: "设备", icon: "device", count: total },
+        { value: "devices", label: "agent", icon: "device", count: total },
         { value: "tasks", label: "任务", icon: "tasks", count: taskCount },
         { value: "connect", label: "连接", icon: "plug" },
       ];
@@ -9604,7 +9604,7 @@ window.__ModuleLoader__.load({
           : null,
         h(
           "main",
-          { key: view, className: "mesh-view", role: "tabpanel", "aria-label": view === "home" ? "主页" : view === "devices" ? "设备" : view === "tasks" ? "任务" : "连接" },
+          { key: view, className: "mesh-view", role: "tabpanel", "aria-label": view === "home" ? "主页" : view === "devices" ? "agent" : view === "tasks" ? "任务" : "连接" },
           view === "home"
             ? h(HomeBoard, {
                 state,
