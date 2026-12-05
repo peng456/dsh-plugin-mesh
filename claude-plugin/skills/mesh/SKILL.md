@@ -58,6 +58,19 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
    再用 `mesh_wait({ task_id })` 分段等，避免一个工具调用挂太久。
 5. 回执是 `pendingApproval`：说明对端还没点「允许」，直接告诉用户「已送达，等对方允许」，不要重试。
 
+## 本机 agent 互发（免审批）
+
+同一台机器上的 agent 共享节点与用户，**不需要任何审批**：直接把 `peer` 写成
+`local`（或本机机器名），`agent` 写目标 agentId：
+
+```
+/mesh local/claude-code:default 把构建结果整理一下
+```
+
+- 目标必须精确（agentId 或 stableId）；匹配不到会报错并列出本机 agent，不猜。
+- 本机 agent 列表用 `mesh_peers` 看（返回里的 `local.agents`）。
+- 回执会按发起 agent 自动送回（同一条本地路由）。
+
 ## 边界
 
 - `peer` 只填机器名，**不要**写 `machine/user`。
