@@ -14,7 +14,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/claude-plugin"
-[ -f "$SRC/SKILL.md" ] || { echo "✗ 找不到 $SRC/SKILL.md"; exit 1; }
+[ -f "$SRC/skills/mesh/SKILL.md" ] || { echo "✗ 找不到 $SRC/skills/mesh/SKILL.md"; exit 1; }
 
 count=0
 
