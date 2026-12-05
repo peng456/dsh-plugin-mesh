@@ -1848,7 +1848,9 @@ window.__ModuleLoader__.load({
 .mesh-topo-halo { opacity: 0.12; }
 .mesh-topo-node:hover .mesh-topo-halo { opacity: 0.3; }
 .mesh-topo-node.is-selected .mesh-topo-halo { opacity: 0.5; }
-.mesh-topo-node.is-self .mesh-topo-halo { animation: meshPulse 2.8s ease-in-out infinite; }
+.mesh-topo-node.is-online .mesh-topo-halo { animation: meshPulse 2.8s ease-in-out infinite; }
+.mesh-topo-node.is-node .mesh-topo-dot { stroke: rgba(255,255,255,0.18); stroke-width: 1; }
+.mesh-topo-node.is-node .mesh-topo-label { font-size: 12px; }
 .mesh-topo-node.is-off .mesh-topo-dot { opacity: 0.45; }
 @keyframes meshPulse { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.34; } }
 .mesh-topo-edge { stroke: rgba(150,170,255,0.38); stroke-width: 1.4; stroke-dasharray: 6 6; animation: meshFlow 3s linear infinite; }
@@ -3940,49 +3942,109 @@ window.__ModuleLoader__.load({
      * agent 拓扑图：本机节点 + 它的 agent，远端节点 + 它们上报的 agent（旧版对端
      * 画一个「默认 agent」）。纯 SVG，不引第三方库。
      */
+    /**
+     * 拓扑布局：**第一层是节点，且节点平权** —— 本机与所有对端在同一圈上等距
+     * 分布，没有"中心节点"；第二层是各节点下的 agent。
+     *
+     * 连线：节点之间两两相连（mesh 本来就是全互联），节点→agent 为隶属关系。
+     * 纯函数，坐标确定，便于测试。
+     */
     function buildTopology({ self, peers = [], localAgents = [] } = {}) {
-      const W = 660;
-      const H = 400;
+      const W = 760;
+      const H = 460;
       const cx = W / 2;
       const cy = H / 2;
       const nodes = [];
       const edges = [];
-      const pushNodes = [];
-      // 本机
-      const selfName = (self && self.machine) || "本机";
-      nodes.push({ id: "self", kind: "self", label: selfName, sub: "本机", x: cx, y: cy, online: true });
-      // 本机 agent 环形分布
-      const la = (Array.isArray(localAgents) ? localAgents : []).filter((a) => a && a.agentId);
-      la.forEach((a, i) => {
-        const ang = (Math.PI * 2 * i) / Math.max(la.length, 1) - Math.PI / 2;
-        const x = cx + Math.cos(ang) * 64;
-        const y = cy + Math.sin(ang) * 46;
-        nodes.push({ id: `agent:${a.agentId}`, kind: "agent", label: a.label || a.kind || a.agentId, sub: a.agentId, x, y, online: a.status !== "offline", status: a.status, ownerSelf: true, agent: a });
-        edges.push({ from: "self", to: `agent:${a.agentId}`, kind: "agent" });
-      });
-      // 远端节点环形分布
       const ps = Array.isArray(peers) ? peers : [];
-      const R = Math.min(150, 90 + ps.length * 10);
-      ps.forEach((p, i) => {
-        const ang = (Math.PI * 2 * i) / Math.max(ps.length, 1) - Math.PI / 2;
+      const la = (Array.isArray(localAgents) ? localAgents : []).filter((a) => a && a.agentId);
+
+      // 第一层：节点平权 —— 本机排在第一位，但布局与其它节点完全一致。
+      const machines = [
+        { key: "self", kind: "self", label: (self && self.machine) || "本机", online: true, host: (self && self.host) || "", port: self && self.port },
+        ...ps.map((p) => ({ key: `peer:${p.id || p.machine}`, kind: "peer", label: p.machine || "未命名", online: !!p.online, host: p.host || "", port: p.port, peer: p })),
+      ];
+      const n = machines.length;
+      const R = Math.max(120, Math.min(170, 90 + n * 9));
+      const pos = new Map();
+      machines.forEach((m, i) => {
+        const ang = (Math.PI * 2 * i) / Math.max(n, 1) - Math.PI / 2;
         const x = cx + Math.cos(ang) * R;
-        const y = cy + Math.sin(ang) * (R * 0.72);
-        const pid = `peer:${p.id || p.machine}`;
-        nodes.push({ id: pid, kind: "peer", label: p.machine || "未命名", sub: p.host || "", x, y, online: !!p.online, peer: p });
-        edges.push({ from: "self", to: pid, kind: p.online ? "link" : "link-off" });
-        const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
-        const leaves = ags.length
-          ? ags.map((a) => ({ id: `${pid}:${a.agentId}`, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status }))
-          : [{ id: `${pid}:default`, label: "默认 agent", sub: "", status: "" }];
-        leaves.forEach((a, j) => {
-          const aa = (Math.PI * 2 * j) / Math.max(leaves.length, 1) - Math.PI / 2;
-          const ax = x + Math.cos(aa) * 46;
-          const ay = y + Math.sin(aa) * 34;
-          nodes.push({ id: a.id, kind: "agent", label: a.label, sub: a.sub, x: ax, y: ay, online: !!p.online, status: a.status, peer: p, agent: ags.find((x) => `${pid}:${x.agentId}` === a.id) || null, legacy: !ags.length });
-          edges.push({ from: pid, to: a.id, kind: "agent" });
-        });
-        pushNodes.push(pid);
+        const y = cy + Math.sin(ang) * (R * 0.74);
+        pos.set(m.key, { x, y, ang });
+        const node = {
+          id: m.key,
+          kind: m.kind,
+          label: m.label,
+          sub: m.host ? `${m.host}${m.port ? `:${m.port}` : ""}` : m.kind === "self" ? "本机" : "",
+          x,
+          y,
+          online: m.online,
+          peer: m.peer,
+        };
+        nodes.push(node);
       });
+
+      // 节点两两相连（平权：不区分主从）
+      for (let i = 0; i < machines.length; i += 1) {
+        for (let j = i + 1; j < machines.length; j += 1) {
+          const a = machines[i];
+          const b = machines[j];
+          edges.push({ from: a.key, to: b.key, kind: a.online && b.online ? "link" : "link-off" });
+        }
+      }
+
+      // 第二层：每个节点下的 agent，围绕该节点呈扇形排布（朝外）
+      const placeAgents = (ownerKey, ownerOnline, list, legacyLabel) => {
+        const { x, y, ang } = pos.get(ownerKey);
+        const outer = 58;
+        const count = Math.max(list.length, 1);
+        list.forEach((a, j) => {
+          // 以节点所在方向为基准，向两侧展开 ±60°
+          const spread = count === 1 ? 0 : (Math.PI / 3) * ((j / (count - 1)) - 0.5) * 2;
+          const aa = ang + spread;
+          const ax = x + Math.cos(aa) * outer;
+          const ay = y + Math.sin(aa) * (outer * 0.8);
+          nodes.push({
+            id: `${ownerKey}:${a.id}`,
+            kind: "agent",
+            label: a.label,
+            sub: a.sub || "",
+            x: ax,
+            y: ay,
+            online: ownerOnline && a.status !== "offline",
+            status: a.status,
+            peer: a.peer,
+            ownerSelf: ownerKey === "self",
+            agent: a.agent,
+            legacy: a.legacy,
+          });
+          edges.push({ from: ownerKey, to: `${ownerKey}:${a.id}`, kind: "agent" });
+        });
+        if (legacyLabel) {
+          const ax = x + Math.cos(ang) * outer;
+          const ay = y + Math.sin(ang) * (outer * 0.8);
+          nodes.push({ id: `${ownerKey}:default`, kind: "agent", label: "默认 agent", sub: "", x: ax, y: ay, online: ownerOnline, legacy: true, peer: machines.find((m) => m.key === ownerKey)?.peer });
+          edges.push({ from: ownerKey, to: `${ownerKey}:default`, kind: "agent" });
+        }
+        return count;
+      };
+
+      // 本机 agent
+      placeAgents("self", true, la.map((a) => ({ id: a.agentId, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status, agent: a })), false);
+      // 远端 agent（旧版对端 → 一个「默认 agent」叶子，如实标注）
+      machines
+        .filter((m) => m.kind === "peer")
+        .forEach((m) => {
+          const p = m.peer || {};
+          const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
+          if (ags.length) {
+            placeAgents(m.key, !!m.online, ags.map((a) => ({ id: a.agentId, label: a.label || a.kind || a.agentId, sub: a.agentId, status: a.status, agent: a, peer: p })), false);
+          } else {
+            placeAgents(m.key, !!m.online, [], true);
+          }
+        });
+
       return { width: W, height: H, nodes, edges };
     }
 
@@ -4137,13 +4199,21 @@ window.__ModuleLoader__.load({
               });
             }),
             nodes.map((n) => {
-              const r = n.kind === "self" ? 30 : n.kind === "peer" ? 20 : 12;
+              const r = n.kind === "agent" ? 12 : 22; // 节点同一层同一大小（平权）
               const isSel = n.id === selected;
               return h(
                 "g",
                 {
                   key: n.id,
-                  className: cls("mesh-topo-node", n.kind === "self" && "is-self", isSel && "is-selected", !n.online && "is-off", dim(n) && "is-dim"),
+                  className: cls(
+                    "mesh-topo-node",
+                    n.kind === "self" && "is-self",
+                    n.kind !== "agent" && "is-node",
+                    n.online && "is-online",
+                    isSel && "is-selected",
+                    !n.online && "is-off",
+                    dim(n) && "is-dim",
+                  ),
                   "data-topo-kind": n.kind,
                   "data-topo-id": n.id,
                   role: "button",
