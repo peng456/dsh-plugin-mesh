@@ -8932,7 +8932,8 @@ window.__ModuleLoader__.load({
             machine: selfName,
             agentId: a.agentId,
             status: a.status,
-            online: true,
+            // 本机 agent 也要按心跳判在线：注册过 ≠ 进程还活着。
+            online: a.status !== "offline",
             local: true,
           });
         }
@@ -8982,7 +8983,7 @@ window.__ModuleLoader__.load({
             h(
               "span",
               { className: "mesh-mini-meta" },
-              r.local ? "本机" : r.legacy ? "默认 agent" : `${r.machine}${r.agentId ? ` · ${r.agentId}` : ""}`,
+              r.local ? (r.online ? "本机" : "本机 · 离线") : r.legacy ? "默认 agent" : `${r.machine}${r.agentId ? ` · ${r.agentId}` : ""}`,
             ),
             !r.local && r.peer && onForget
               ? h(ForgetPeerButton, { peer: r.peer, onForget, busy: forgetBusy === r.peer.id, variant: "mini" })
