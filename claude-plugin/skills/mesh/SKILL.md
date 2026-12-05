@@ -18,8 +18,8 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 /mesh                        ← 不写目标：弹选择框（机器 × agent）→ 再弹内容
 ```
 
-> 原先的 `/ca`（choose agent）已并入本技能：需要精确到 agent 时，用
-> `machine/agent`，或在选择框里点选即可，不再有单独技能。
+> 需要"先选 agent 再派活"的引导式流程，可用 `/ca`（choose agent）：它与本技能
+> 规则一致，只是以 agent 选择为第一步。
 
 - 目标形如 `machine` 或 `machine/agent`。**只在第一个 `/` 处切分**（agentId 里可能有 `:`，如 `claude-code:default`）。
 - 任务正文为空 → 不能派发：用 `AskUserQuestion` 问「要发什么内容？」（3 个常用模板 + 「其他」直接输入）。
