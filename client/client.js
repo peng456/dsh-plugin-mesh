@@ -1107,6 +1107,21 @@ window.__ModuleLoader__.load({
 .mesh-section { border-top: 1px solid var(--mesh-line); padding: 18px 0; }
 .mesh-section-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
 .mesh-section-title { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+
+/* 本机 agent 列表（设备详情 · 本机） */
+.mesh-agent-list { display: flex; flex-direction: column; gap: 6px; }
+.mesh-agent-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: 8px;
+  background: var(--mesh-surface-2, transparent);
+  border: 1px solid color-mix(in srgb, var(--mesh-fg) 10%, transparent);
+}
+.mesh-agent-label { font-size: 12.5px; font-weight: 600; }
+.mesh-agent-id {
+  font-size: 11px; color: var(--mesh-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
+}
+.mesh-agent-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--mesh-muted); }
 .mesh-section-note { margin-left: auto; font-size: 10.5px; color: var(--mesh-muted); }
 .mesh-p { margin: 0; color: var(--mesh-muted); font-size: 12px; line-height: 1.7; }
 
@@ -3480,6 +3495,45 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /**
+     * 本机 agent 列表：同一节点下的 DSH / CC / Codex，彼此可见、可互发（免审批）。
+     * 只在「本机」设备详情里显示。
+     */
+    function LocalAgentsSection({ agents }) {
+      const list = Array.isArray(agents) ? agents.filter((a) => a && a.agentId) : [];
+      return h(
+        "section",
+        { className: "mesh-section" },
+        h(
+          "div",
+          { className: "mesh-section-head" },
+          h("span", { className: "mesh-section-title" }, "本机 agent"),
+          h("span", { className: "mesh-section-note" }, "彼此可见 · 免确认互发"),
+        ),
+        list.length
+          ? h(
+              "div",
+              { className: "mesh-agent-list" },
+              list.map((a) =>
+                h(
+                  "div",
+                  { key: a.agentId, className: "mesh-agent-row", "data-mesh-agent": a.agentId },
+                  h("span", { className: "mesh-agent-label" }, a.label || a.kind || a.agentId),
+                  h("span", { className: "mesh-agent-id" }, a.agentId),
+                  h(
+                    "span",
+                    { className: "mesh-agent-status" },
+                    h(Dot, { kind: a.status === "busy" ? "warn" : a.status === "offline" ? "idle" : "ok" }),
+                    a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲",
+                  ),
+                ),
+              ),
+            )
+          : h("p", { className: "mesh-p" }, "还没有其他 agent 注册到这个节点。CC / Codex 启动后会自动注册。"),
+        h("p", { className: "mesh-p mesh-note" }, "本机互发不需要审批；派活时 peer 写 local，agent 写上面的 agentId。"),
+      );
+    }
+
     function CapabilitySection({ peer, isSelf }) {
       const caps = peer && peer.capabilities;
       const stale = !!(peer && peer.capabilitiesStale);
@@ -3970,7 +4024,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function DeviceDetail({ peer, isSelf, onCompose, onProbe, probe, hostDown, now, onBack, onRename, onScan, onForget, forgetBusy, recentTasks, onOpenTask, onAllTasks }) {
+    function DeviceDetail({ peer, isSelf, onCompose, onProbe, probe, hostDown, now, onBack, onRename, onScan, onForget, forgetBusy, recentTasks, onOpenTask, onAllTasks, localAgents }) {
       const paneRef = react.useRef(null);
       react.useEffect(() => {
         const el = paneRef.current;
@@ -4103,6 +4157,7 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
+          isSelf ? h(LocalAgentsSection, { agents: localAgents }) : null,
           h(CapabilitySection, { peer, isSelf }),
           h(ChannelSection, { peer, isSelf, now }),
           h(RecentTasks, { tasks: recentTasks, now, onOpenTask, onAll: onAllTasks }),
@@ -4139,7 +4194,7 @@ window.__ModuleLoader__.load({
     }
 
     function DeviceView(props) {
-      const { selfPeer, peers, selectedPeer, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, mobilePane, onBack, onCompose, onProbe, probe, hostDown, now, lastOk, onScan, scanning, onDemo, firstRun, onRename, recentTasks, onOpenTask, onAllTasks, approvalPolicy, push, reload } = props;
+      const { selfPeer, peers, selectedPeer, selectedId, onSelect, onWeb, onSsh, onForget, forgetBusy, mobilePane, onBack, onCompose, onProbe, probe, hostDown, now, lastOk, onScan, scanning, onDemo, firstRun, onRename, recentTasks, onOpenTask, onAllTasks, approvalPolicy, localAgents, push, reload } = props;
       // 两级审批：节点级（列表头部开关）+ 单设备（每行钥匙图标）。
       // 取值规则与服务端一致：单设备设置 > 节点级模式；默认免确认。
       const policy = approvalPolicy || { mode: "allow", peers: {} };
@@ -4208,6 +4263,7 @@ window.__ModuleLoader__.load({
             recentTasks,
             onOpenTask,
             onAllTasks,
+            localAgents,
           }),
         ),
       );
@@ -9613,6 +9669,7 @@ window.__ModuleLoader__.load({
                 firstRun: firstRunNode,
                 onRename: () => openConnect("me"),
                 approvalPolicy: (state && state.approvalPolicy) || null,
+                localAgents: (state && state.localAgents) || [],
                 push,
                 reload,
               })
