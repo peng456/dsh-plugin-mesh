@@ -60,13 +60,27 @@ export async function listPeersInfo({ socketPath, timeoutMs = 5000 }) {
   };
 }
 
+/** 工作台快照（与 DSH 面板同源）：给 MCP 资源 / Artifacts 用。 */
+export async function getWorkbench({ socketPath, timeoutMs = 5000 }) {
+  const res = await udsRequest({ socketPath, message: { type: "workbench" }, timeoutMs });
+  if (!res || res.ok !== true) throw new Error(`读取工作台失败：${res?.error ?? "无响应"}`);
+  return res.data ?? {};
+}
+
 /** 拉取该 agent 的收件箱（节点已投递的入站任务），拉过即清。 */
-export async function pollTasks({ socketPath, agentId, timeoutMs = 5000 }) {
-  const res = await udsRequest({ socketPath, message: { type: "poll", agentId }, timeoutMs });
+export async function pollTasks({ socketPath, agentId, peek = false, timeoutMs = 5000 }) {
+  const res = await udsRequest({ socketPath, message: { type: "poll", agentId, ...(peek ? { peek: true } : {}) }, timeoutMs });
   if (!res || res.ok !== true) {
     throw new Error(`拉取收件箱失败：${res?.error ?? "无响应"}`);
   }
   return Array.isArray(res.tasks) ? res.tasks : [];
+}
+
+/** 认领（删除）指定 id 的收件箱消息；返回删除条数。 */
+export async function ackTasks({ socketPath, agentId, ids, timeoutMs = 5000 }) {
+  const res = await udsRequest({ socketPath, message: { type: "ack", agentId, ids }, timeoutMs });
+  if (!res || res.ok !== true) throw new Error(`认领失败：${res?.error ?? "无响应"}`);
+  return Number(res.removed) || 0;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -115,6 +129,29 @@ export async function dispatchAndWait({
     answers,
   });
   const taskId = ack.id;
+  // 目标只能主动拉取（MCP 客户端）：不会自动执行、也不会自动回执。别空等到超时 ——
+  // 立刻如实返回，让调用方告诉用户去那边拉收件箱。
+  if (ack.delivery === "queued") {
+    return {
+      queued: true,
+      taskId,
+      note: "已放入目标 agent 的收件箱：它只能主动拉取（在那边说『看下 mesh_inbox』才会执行），不会自动回执",
+    };
+  }
+  // 本机 dsh（delegate）：已唤醒一个 DSH 会话处理，回复会出现在那台机器的对话里，
+  // 不会通过 mesh 回执 —— 同样不必空等。
+  if (ack.delivery === "woken") {
+    if (ack.repliesViaMesh === true) {
+      // DSH 会被提示用 answers 回执 → 与普通派发一样**阻塞等回执**。
+      return await waitForReply({ socketPath, agentId, taskId, timeoutMs, pollMs });
+    }
+    return {
+      woken: true,
+      taskId,
+      repliesViaMesh: false,
+      note: "已交给本机 DSH 会话处理：回复会出现在那台机器的对话里，不会通过 mesh 回执",
+    };
+  }
   // 对端把它挂成「待确认」：等它点允许之前**不会有回执**。别傻等到超时 ——
   // 立刻如实返回，让用户知道球在对方那边（这是最常见的"以为卡住"场景）。
   if (ack.pendingApproval === true) {
@@ -172,6 +209,8 @@ export async function dispatchTask({
     id: r.id,
     status: r.status,
     pendingApproval: r.pendingApproval === true,
+    delivery: r.delivery ?? "",
+    repliesViaMesh: r.repliesViaMesh === true,
     agentCompatNote: r.agentCompatNote ?? "",
     result: r,
   };

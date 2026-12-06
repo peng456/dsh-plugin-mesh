@@ -22,8 +22,23 @@ import { agentCard, registerAgentRuntime, currentAgents } from "./registry.js";
  *   log?: Function,
  * }} input
  */
-export function createNode({ socketPath, onTask, onReply, onPeers, onAgentsChanged, log = () => {} }) {
-  const pending = new Map(); // agentId -> task[]（poll 客户端等它拉）
+export function createNode({ socketPath, onTask, onReply, onPeers, onAgentsChanged, initialPending, onPendingChange, onWorkbench, log = () => {} }) {
+  // 收件箱：agentId -> task[]。可以从磁盘恢复（节点重启不丢待收消息），
+  // 每次变化回调 onPendingChange，调用方负责落盘。
+  const pending = new Map();
+  if (initialPending && typeof initialPending === "object") {
+    for (const [agentId, list] of Object.entries(initialPending)) {
+      if (Array.isArray(list) && list.length) pending.set(agentId, list.slice(-100));
+    }
+  }
+  const snapshot = () => Object.fromEntries([...pending.entries()].map(([k, v]) => [k, v.slice(-100)]));
+  const changed = () => {
+    try {
+      onPendingChange?.(snapshot());
+    } catch {
+      /* 落盘失败不阻断投递 */
+    }
+  };
   const conns = new Map(); // agentId -> send 函数（push 客户端的持久连接）
   const byStable = new Map(); // stableId -> agentId（回执路由把 stableId 解析成注册表键）
 
@@ -45,14 +60,28 @@ export function createNode({ socketPath, onTask, onReply, onPeers, onAgentsChang
       if (delivery === "push" && typeof send === "function") conns.set(entry.agentId, send);
       else conns.delete(entry.agentId);
     },
-    onPoll: (agentId) => {
+    onPoll: (agentId, { peek = false } = {}) => {
       const q = pending.get(agentId) ?? [];
-      pending.delete(agentId);
+      if (!peek) {
+        pending.delete(agentId);
+        changed();
+      }
       return q;
     },
     onTask,
     onReply,
     onPeers,
+    onWorkbench,
+    onAck: (agentId, ids) => {
+      const q = pending.get(agentId) ?? [];
+      const drop = new Set(ids.map(String));
+      const kept = q.filter((t) => !drop.has(String(t?.id ?? "")));
+      const removed = q.length - kept.length;
+      if (kept.length) pending.set(agentId, kept);
+      else pending.delete(agentId);
+      changed();
+      return removed;
+    },
   });
 
   const server = startUdsServer({ socketPath, onMessage: router, log });
@@ -66,9 +95,11 @@ export function createNode({ socketPath, onTask, onReply, onPeers, onAgentsChang
       const send = conns.get(agentId);
       if (send) {
         send({ type: "deliver", task });
-      } else {
-        pending.set(agentId, [...(pending.get(agentId) ?? []), task]);
+        return "pushed"; // 对方保持连接：已实时送达
       }
+      pending.set(agentId, [...(pending.get(agentId) ?? []), task]);
+      changed();
+      return "queued"; // 只能等对方主动拉取（MCP 客户端就是这种）
     },
     agents: () => currentAgents(),
     card: () => agentCard(currentAgents()),

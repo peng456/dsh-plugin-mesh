@@ -21,7 +21,7 @@ import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readNodeManifestFrom } from "./manifest.js";
-import { registerWithNode, dispatchAndWait, dispatchTask, waitForReply, pollTasks, listPeers, listPeersInfo } from "./client.js";
+import { registerWithNode, dispatchAndWait, dispatchTask, waitForReply, pollTasks, ackTasks, listPeers, listPeersInfo, getWorkbench } from "./client.js";
 import { scoreMatch } from "./fuzzy.js";
 
 const argv = process.argv.slice(2);
@@ -31,7 +31,6 @@ const arg = (name, def) => {
 };
 const profile = arg("profile", "desktop");
 const kind = arg("kind", "claude-code");
-const name = arg("name", `${kind}:default`);
 const dshHome = arg("dsh-home", process.env.DSH_HOME || join(homedir(), ".dsh"));
 const profileDir = join(dshHome, "profiles", profile);
 // 本 agent 的状态目录（stableId 落这里）。注意它**不是**节点目录。
@@ -51,8 +50,22 @@ function resolveNode() {
 }
 resolveNode();
 
-// 稳定身份：首跑生成 UUID 落盘，之后复用。名字可改、这个不可改。
-const stableIdPath = join(meshRoot, `${kind}-stable-id`);
+// 同一个 kind 可能有多个"面"：Claude.app 内嵌的 CC（desktop）与终端 CC（cli）、
+// Codex 桌面/CLI。它们必须注册成**不同 agent**，否则会按 stableId 合并成一条，
+// 面板上分不清是谁。surface 来自 MESH_AGENT_TYPE（CC_desktop/CC_cli/…）或 --surface。
+const surfaceArg = arg("surface", "");
+const surface = (() => {
+  // MESH_AGENT_TYPE 是权威：CC_cli / CC_desktop_code / CC_desktop_home /
+  // Codex_cli / Codex_desktop → 取前缀后的部分作为 surface。
+  const t = String(process.env.MESH_AGENT_TYPE ?? "").trim();
+  const m = /^(?:CC|Codex)_(.+)$/i.exec(t);
+  if (m) return m[1].toLowerCase();
+  if (surfaceArg) return surfaceArg.toLowerCase();
+  return "cli";
+})();
+
+// 稳定身份：每个 surface 一个文件（首跑生成，之后复用）。名字可改、这个不可改。
+const stableIdPath = join(meshRoot, `${kind}-${surface}-stable-id`);
 function loadOrCreateStableId() {
   try {
     const s = readFileSync(stableIdPath, "utf8").trim();
@@ -71,12 +84,40 @@ function loadOrCreateStableId() {
 const stableId = loadOrCreateStableId();
 
 // 本进程代表的 agent 类型（写进发出的消息，供对端展示/排障）。
-// 优先级：MESH_AGENT_TYPE 环境变量 > --surface desktop 标志 > kind 默认（cli）。
+// 优先级：MESH_AGENT_TYPE 环境变量 > --surface 标志 > 由 surface 推导。
 const agentType =
   String(process.env.MESH_AGENT_TYPE ?? "").trim() ||
-  (kind === "codex" ? (arg("surface") === "desktop" ? "Codex_desktop" : "Codex_cli") : arg("surface") === "desktop" ? "CC_desktop" : "CC_cli");
+  (kind === "codex" ? (surface === "desktop" ? "Codex_desktop" : "Codex_cli") : surface === "desktop" ? "CC_desktop" : "CC_cli");
 
-const agentEntry = { agentId: name, kind, stableId, wakeLevel: 3 };
+// agent 名字默认带 surface：claude-code:desktop / claude-code:cli / codex:cli。
+// 显式 --name 仍可覆盖。
+const agentName = arg("name", `${kind}:${surface}`);
+/**
+ * 能力档位（用户定义的三种 CC 形态）：
+ *   full    —— CC_cli：hook + 常驻等待器 + 阻塞调用，与 DSH 对等；
+ *   dispatch—— CC_desktop_code：阻塞调用 + 定时任务（ccd_session_mgmt.send_message
+ *              等）投递到对应会话；没有 hook，做不到空闲自动唤醒；
+ *   display —— CC_desktop_home：只能阻塞调用 + 定时任务里做统计/展示，
+ *              无法唤醒或投递到会话。
+ */
+const tier = (() => {
+  const t = process.env.MESH_AGENT_TYPE || "";
+  if (/^CC_cli$/i.test(t)) return "full";
+  if (/home$/i.test(surface)) return "display";
+  if (/code$/i.test(surface) || surface === "desktop") return "dispatch";
+  return "full";
+})();
+
+const agentEntry = {
+  agentId: agentName,
+  kind,
+  // 显示名直接用 agentType（CC_desktop / CC_cli / Codex_desktop / Codex_cli），
+  // 与 DSH 的 dsh_desktop / dsh_cli 同一套命名。
+  label: agentType,
+  tier,
+  stableId,
+  wakeLevel: 3,
+};
 
 /**
  * 解析节点并注册（幂等、一次 UDS 往返）。**每次调用都重新读清单**：节点重启后
@@ -97,7 +138,7 @@ async function ensureRegistered() {
 // 启动时试一次：失败只告警、不退出（Claude/Codex 不会自动重拉）。
 ensureRegistered()
   .then(() => {
-    process.stderr.write(`mesh MCP：已注册 ${name}（stableId=${stableId}）→ ${socketPath}\n`);
+    process.stderr.write(`mesh MCP：已注册 ${agentEntry.agentId}（${agentEntry.label}，stableId=${stableId}）→ ${socketPath}\n`);
   })
   .catch((err) => {
     process.stderr.write(`mesh MCP：节点暂不可用，稍后自动重试——${err?.message ?? err}\n`);
@@ -117,8 +158,17 @@ retryTimer.unref?.();
 /** 设备资源的 URI：mesh://peers/<machine>（机器名做 URL 编码）。 */
 const peerUri = (machine) => `mesh://peers/${encodeURIComponent(String(machine || "").trim())}`;
 
+const TIER_TEXT = {
+  full: "你的形态是 CC_cli（full）：阻塞调用 + 常驻等待器 + hook 都可用，能力与 DSH 对等。",
+  dispatch:
+    "你的形态是 CC_desktop_code（dispatch）：用阻塞调用（mesh_run 默认 wait:true）拿回执；没有会话可注入时靠定时任务，用 ListAgents / ccd_session_mgmt.send_message 把消息投递到对应会话，再 mesh_inbox_ack。做不到空闲瞬间唤醒。",
+  display:
+    "你的形态是 CC_desktop_home（display）：可以阻塞调用；定时任务只做**统计与展示**——把收件箱内容汇总给用户，不要尝试投递到会话或唤醒。",
+};
+
 const MESH_INSTRUCTIONS = [
   "把任务派给局域网/互联网上的另一台机器并等回执。",
+  TIER_TEXT[tier] || TIER_TEXT.full,
   "当用户的消息以 @机器名 开头（例如「@hos 报一下状态」「@lipeng-mac/claude-code:default 跑构建」）时，视为派活：",
   "先调用 mesh_peers（可带 query 做模糊匹配）确认目标机器/agent；机器名必须精确匹配，匹配不上就列出候选让用户选，不要猜；",
   "然后调用 mesh_run 派发 @ 之后的正文，阻塞等回执再回答。",
@@ -126,6 +176,8 @@ const MESH_INSTRUCTIONS = [
   "本机 agent 之间可以互发消息（免审批）：mesh_run({ peer: \"local\", agent: \"<agentId>\", task: \"…\" })，用 mesh_peers 查看本机 agent 列表。",
   "长任务（构建、安装、下载）用 mesh_run({wait:false}) 先拿 task_id，再用 mesh_wait 分段等；",
   "回执若为 pendingApproval，说明对端还没点「允许」，直接告诉用户等对方允许，不要反复重试。",
+  "定时兜底（宿主有 ListAgents/SendMessage 时）：每约 2 分钟 mesh_inbox_peek → 对每条消息用 ListAgents 找到目标会话 → SendMessage 投递 → mesh_inbox_ack。这样即使 CC 没开会话，下次定时任务仍会消化积压消息。",
+  "工作台数据：resources/read mesh://workbench 返回本机/对端/本机 agent/最近任务，与 DSH 的 Mesh 面板同源，可用于渲染 Artifacts。",
 ].join("");
 
 const TOOLS = [
@@ -168,6 +220,20 @@ const TOOLS = [
     name: "mesh_inbox",
     description: "拉取本 agent 的收件箱（非阻塞）——别的机器派给你的任务 / 回执在这里。",
     inputSchema: { type: "object", properties: {}, required: [] },
+  },
+  {
+    name: "mesh_inbox_peek",
+    description: "查看收件箱（不取走）。定时任务用：先 peek 看有没有消息，处理（SendMessage 投递）后再 mesh_inbox_ack 认领。",
+    inputSchema: { type: "object", properties: {}, required: [] },
+  },
+  {
+    name: "mesh_inbox_ack",
+    description: "认领（删除）指定 id 的收件箱消息；处理完必须调用，否则下次 peek 还会看到。",
+    inputSchema: {
+      type: "object",
+      properties: { ids: { type: "array", items: { type: "string" }, description: "mesh_inbox_peek 返回的任务 id" } },
+      required: ["ids"],
+    },
   },
   {
     name: "mesh_wait",
@@ -297,6 +363,12 @@ async function handle(msg) {
             description: "列出当前发现的设备与各自的 agent。",
             arguments: [],
           },
+          {
+            name: "mesh_schedule",
+            title: "生成「每 2 分钟消化收件箱」的定时任务提示词",
+            description: "把这段提示词放进 Scheduled 任务：peek 收件箱 → 用 SendMessage 投递到对应会话 → ack。",
+            arguments: [],
+          },
         ],
       },
     });
@@ -319,6 +391,40 @@ async function handle(msg) {
               content: {
                 type: "text",
                 text: `用 mesh_run 派给「${peer}」：${task}\n\n它会阻塞等回执；拿到结果后把要点告诉我。`,
+              },
+            },
+          ],
+        },
+      });
+    }
+    if (p.name === "mesh_schedule") {
+      return write({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          resultType: "complete",
+          description: "mesh 收件箱定时消化",
+          messages: [
+            {
+              role: "user",
+              content: {
+                type: "text",
+                text:
+                  (tier === "display"
+                    ? "检查 mesh 收件箱：调用 mesh_inbox_peek。\n" +
+                      "如果有消息：只做**统计与展示**——按来源机器/agent 分组，列出任务数量与内容摘要，汇报给用户；\n" +
+                      "**不要**尝试投递到会话或唤醒 agent；**不要** ack（保留给能处理的形态）。\n" +
+                      "没有消息就什么都不做，不要打扰用户。"
+                    : tier === "dispatch"
+                      ? "检查 mesh 收件箱：调用 mesh_inbox_peek。\n" +
+                        "如果有消息：用 ListAgents（或 ccd_session_mgmt.list_sessions）找到对应会话（同 thread / toSessionId 优先），\n" +
+                        "逐条用 SendMessage（或 ccd_session_mgmt.send_message）把任务内容投递过去（注明来自 mesh、任务 id）。\n" +
+                        "投递完成后调用 mesh_inbox_ack 认领这些 id。没有消息就不要打扰用户。\n" +
+                        "若没有 SendMessage 能力，改为汇报给用户，不要假装已投递。"
+                      : "检查 mesh 收件箱：调用 mesh_inbox_peek。\n" +
+                        "如果有消息：交给本会话处理（CC_cli 有 hook 与常驻等待器，优先由它们接手；\n" +
+                        "定时任务只作为兜底：把任务内容整理后汇报或回复）。处理完调用 mesh_inbox_ack。\n" +
+                        "没有消息就什么都不做。"),
               },
             },
           ],
@@ -353,12 +459,20 @@ async function handle(msg) {
     try {
       await ensureRegistered();
       const peers = await listPeers({ socketPath });
-      const resources = peers.map((p) => ({
+      const resources = [
+        {
+          uri: "mesh://workbench",
+          name: "Mesh 工作台",
+          description: "本机 + 对端 + 本机 agent + 最近任务（与 DSH 面板同源）",
+          mimeType: "application/json",
+        },
+        ...peers.map((p) => ({
         uri: peerUri(p.machine),
         name: `${p.machine}${p.online ? "" : "（离线）"}`,
         description: `${p.online ? "在线" : "离线"} · ${p.os || "未知系统"}${p.agents?.length ? ` · agents: ${p.agents.join(", ")}` : ""}`,
         mimeType: "application/json",
-      }));
+      })),
+      ];
       return write({ jsonrpc: "2.0", id, result: { resultType: "complete", resources, ttlMs: 5000, cacheScope: "private" } });
     } catch (err) {
       return write({ jsonrpc: "2.0", id, error: { code: -32603, message: String(err?.message ?? err) } });
@@ -368,6 +482,14 @@ async function handle(msg) {
     const uri = String(msg?.params?.uri ?? "");
     try {
       await ensureRegistered();
+      if (uri === "mesh://workbench") {
+        const data = await getWorkbench({ socketPath });
+        return write({
+          jsonrpc: "2.0",
+          id,
+          result: { resultType: "complete", contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] },
+        });
+      }
       const peer = (await listPeers({ socketPath })).find((p) => peerUri(p.machine) === uri);
       if (!peer) return write({ jsonrpc: "2.0", id, error: { code: -32602, message: `没有这台设备：${uri}` } });
       return write({
@@ -409,7 +531,7 @@ async function handle(msg) {
       if (tool === "mesh_run") {
         const base = {
           socketPath,
-          agentId: name,
+          agentId: agentEntry.agentId,
           stableId,
           peer: String(args.peer ?? "").trim(),
           task: String(args.task ?? "").trim(),
@@ -438,14 +560,22 @@ async function handle(msg) {
           text = JSON.stringify(reply);
         }
       } else if (tool === "mesh_inbox") {
-        const tasks = await pollTasks({ socketPath, agentId: name });
+        const tasks = await pollTasks({ socketPath, agentId: agentEntry.agentId });
         text = JSON.stringify(tasks);
+      } else if (tool === "mesh_inbox_peek") {
+        const tasks = await pollTasks({ socketPath, agentId: agentEntry.agentId, peek: true });
+        text = JSON.stringify(tasks);
+      } else if (tool === "mesh_inbox_ack") {
+        const ids = Array.isArray(args.ids) ? args.ids.map(String) : [];
+        if (!ids.length) throw new Error("mesh_inbox_ack 需要 ids");
+        const removed = await ackTasks({ socketPath, agentId: agentEntry.agentId, ids });
+        text = JSON.stringify({ acked: removed, ids });
       } else if (tool === "mesh_wait") {
         const taskId = String(args.task_id ?? "").trim();
         if (!taskId) throw new Error("mesh_wait 需要 task_id");
         const reply = await waitForReply({
           socketPath,
-          agentId: name,
+          agentId: agentEntry.agentId,
           taskId,
           timeoutMs: Number(args.timeout_ms) > 0 ? Number(args.timeout_ms) : 120_000,
         });
@@ -466,7 +596,7 @@ async function handle(msg) {
             const label = String(a?.label ?? "");
             const kind = String(a?.kind ?? "");
             const score = Math.max(scoreMatch(q, id), scoreMatch(q, label), scoreMatch(q, kind));
-            if (score) cands.push({ machine: info.self?.machine ?? "本机", agent: id, label, online: true, local: true, score });
+            if (score) cands.push({ machine: info.self?.machine ?? "本机", agent: id, label, online: true, local: true, self: id === agentEntry.agentId, score });
           }
           for (const p of list) {
             const sMachine = scoreMatch(q, p.machine);
@@ -489,7 +619,11 @@ async function handle(msg) {
             // 本机 agent：彼此可见、可互发（免审批）。派发时 peer 写 "local"。
             local: {
               machine: info.self?.machine ?? "",
-              agents: Array.isArray(info.self?.agents) ? info.self.agents : [],
+              agents: (Array.isArray(info.self?.agents) ? info.self.agents : []).map((a) => ({
+                ...a,
+                // 调用方自己（正在跑这个 skill 的 agent）：选择目标时应排除。
+                self: a.agentId === agentEntry.agentId,
+              })),
             },
             peers: list.map((p) => ({
               machine: p.machine,

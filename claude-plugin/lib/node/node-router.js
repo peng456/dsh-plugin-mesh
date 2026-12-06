@@ -27,7 +27,7 @@ import { normalizeAgent } from "./registry.js";
  * }} handlers
  * @returns {(msg: any, ctx?: {send?: Function, close?: Function}) => Promise<object>}
  */
-export function createNodeRouter({ onRegister, onPoll, onTask, onReply, onPeers } = {}) {
+export function createNodeRouter({ onRegister, onPoll, onTask, onReply, onPeers, onAck, onWorkbench } = {}) {
   return async (msg, ctx) => {
     if (!msg || typeof msg !== "object") return { ok: false, error: "空消息" };
     const send = ctx?.send;
@@ -48,8 +48,22 @@ export function createNodeRouter({ onRegister, onPoll, onTask, onReply, onPeers 
       const agentId = String(msg.agentId ?? "").trim();
       if (!agentId) return { ok: false, error: "poll 缺 agentId" };
       try {
-        const tasks = typeof onPoll === "function" ? await onPoll(agentId) : [];
+        // peek: true = 只看不清（hook 用：注入上下文但不能把消息从收件箱拿走）。
+        const tasks = typeof onPoll === "function" ? await onPoll(agentId, { peek: msg.peek === true }) : [];
         return { ok: true, type: "poll-ack", tasks: Array.isArray(tasks) ? tasks : [] };
+      } catch (err) {
+        return { ok: false, error: String(err?.message ?? err) };
+      }
+    }
+
+    if (msg.type === "ack") {
+      // 按 id 认领（等待器打印完再删）：避免"取走但没处理"或"重复投递"。
+      const agentId = String(msg.agentId ?? "").trim();
+      const ids = Array.isArray(msg.ids) ? msg.ids.map((x) => String(x)) : [];
+      if (!agentId || !ids.length) return { ok: false, error: "ack 需要 agentId 与 ids" };
+      try {
+        const removed = typeof onAck === "function" ? await onAck(agentId, ids) : 0;
+        return { ok: true, type: "ack-ack", removed: Number(removed) || 0 };
       } catch (err) {
         return { ok: false, error: String(err?.message ?? err) };
       }
@@ -66,10 +80,28 @@ export function createNodeRouter({ onRegister, onPoll, onTask, onReply, onPeers 
     }
 
     if (msg.type === "peers") {
-      // 对端列表（只读、本机回环）：供 MCP resources 把每台设备暴露成资源。
+      // 对端列表（只读、本机回环）：供 MCP resources / 模糊选择用。
+      // onPeers 可以返回数组（旧形态）或 { peers, self }（含本机 agent）。
       try {
-        const peers = typeof onPeers === "function" ? await onPeers() : [];
-        return { ok: true, type: "peers-ack", peers: Array.isArray(peers) ? peers : [] };
+        const out = typeof onPeers === "function" ? await onPeers() : [];
+        if (Array.isArray(out)) return { ok: true, type: "peers-ack", peers: out, self: null };
+        return {
+          ok: true,
+          type: "peers-ack",
+          peers: Array.isArray(out?.peers) ? out.peers : [],
+          self: out?.self ?? null,
+        };
+      } catch (err) {
+        return { ok: false, error: String(err?.message ?? err) };
+      }
+    }
+
+    if (msg.type === "workbench") {
+      // 工作台快照（只读、本机回环）：给 MCP 资源 / Artifacts 做数据源，
+      // 与 DSH 面板同源（peers / localAgents / 最近任务）。
+      try {
+        const data = typeof onWorkbench === "function" ? await onWorkbench() : {};
+        return { ok: true, type: "workbench-ack", data: data ?? {} };
       } catch (err) {
         return { ok: false, error: String(err?.message ?? err) };
       }
