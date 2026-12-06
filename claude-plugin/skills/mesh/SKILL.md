@@ -91,6 +91,29 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 （本机、对端、本机 agent、最近任务）。可以用它渲染一个 Mesh 工作台视图（节点/agent/任务），
 字段与 DSH 的 Mesh 面板保持一致。
 
+
+## 形态与能力分级（CC 五种拓展 / 三档能力）
+
+CC 的扩展只有五种形态：**skill / connectors / plugins / artifacts / scheduled**。mesh 的组合是：
+- **connectors**：MCP 工具（`mesh_run` / `mesh_peers` / `mesh_inbox*` / `mesh_wait`）
+- **skill**：本文件（派活规则）
+- **scheduled**：定时兜底（`/mesh_schedule` 生成提示词）
+- **artifacts**：用 `mesh://workbench` 渲染 Mesh 工作台
+- **plugins**：可选，把以上打包成一个可安装插件
+
+三档能力（由 `MESH_AGENT_TYPE` 决定，instructions 里也写着）：
+
+| 形态 | 档位 | 能做到 | 做不到 |
+|---|---|---|---|
+| `CC_cli` | **full** | 阻塞调用 + 常驻等待器 + hook：与 DSH 对等，空闲也能被唤醒 | — |
+| `CC_desktop_code`（code 标签） | **dispatch** | 阻塞调用 + 定时任务：`mesh_inbox_peek` → `ListAgents`/`ccd_session_mgmt.send_message` 投递到对应会话 → `ack` | 没有 hook，空闲瞬间唤醒 |
+| `CC_desktop_home`（home 标签） | **display** | 阻塞调用 + 定时任务里**统计与展示**（不投递、不 ack） | 唤醒/投递会话 |
+
+行为约束：
+- **阻塞调用优先**（`mesh_run` 默认 wait:true）；只有长任务才 `wait:false`。
+- `queued` 且自己是 **full** → 启动常驻等待器；**dispatch** → 走定时任务投递；**display** → 汇总给用户。
+- 不确定自己的档位时，先看 instructions 里的「你的形态是 …」。
+
 ## 边界
 
 - `peer` 只填机器名，**不要**写 `machine/user`。
