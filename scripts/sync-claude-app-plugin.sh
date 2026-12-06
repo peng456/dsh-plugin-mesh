@@ -46,6 +46,21 @@ while IFS= read -r stale; do
 done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
   -path "*skills-plugin*/skills/mesh" 2>/dev/null)
 
+# 3) Claude.app 内置 Claude Code（代码模式 / Scheduled）的**插件缓存**。
+#    这里的 MCP server 才是跟 app 里 code 会话一起拉起的；只改 uploads 副本不够。
+#    缓存里的旧副本往往还缺 env（于是注册成 CC_cli，定时任务 peek 错收件箱）。
+while IFS= read -r dir; do
+  mkdir -p "$dir/skills/mesh" "$dir/skills/ca" "$dir/skills/mesh-schedule" "$dir/lib/node" "$dir/.claude-plugin"
+  rm -f "$dir/SKILL.md"
+  cp "$SRC/skills/mesh/SKILL.md" "$dir/skills/mesh/SKILL.md"
+  cp "$SRC/skills/ca/SKILL.md" "$dir/skills/ca/SKILL.md"
+  cp "$SRC/skills/mesh-schedule/SKILL.md" "$dir/skills/mesh-schedule/SKILL.md"
+  cp -R "$SRC/lib/." "$dir/lib/"
+  cp "$SRC/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
+  echo "✓ 已同步缓存插件：$dir"
+  count=$((count + 1))
+done < <(find "$HOME/Library/Caches/claude-hostloop-plugins" -maxdepth 3 -type d -name mesh 2>/dev/null)
+
 if [ "$count" -eq 0 ]; then
   echo "✗ 没找到 Claude.app 的插件副本 —— 先在 app 里上传一次 mesh-plugin.zip，再运行本脚本"
   exit 1
