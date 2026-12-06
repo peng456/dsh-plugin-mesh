@@ -56,6 +56,13 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run AskUserQuestion
    再用 `mesh_wait({ task_id })` 分段等。
 5. 回执是 `pendingApproval`：说明对端还没点「允许」，直接告诉用户「已送达，等对方允许」，不要重试。
 
+
+## 常驻等待器（收到自动唤醒的关键）
+
+如果上下文里出现「[Mesh 常驻等待器未运行]」，**立即**用 `Bash(run_in_background=true)` 执行它给出的命令
+（`mesh-wait-inbox.mjs … --timeout 86400000 --heartbeat …`）。它会在后台等 mesh 消息，任意回执到达时退出并通知你；
+处理完通知后**再启动下一个**，让等待器始终在跑。这样即使会话空闲，别人派来的消息也能叫醒你。
+
 ## 边界
 
 - `peer` 只填机器名，不要写 `machine/user`。

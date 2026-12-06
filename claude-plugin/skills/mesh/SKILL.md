@@ -71,6 +71,13 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 - 本机 agent 列表用 `mesh_peers` 看（返回里的 `local.agents`）。
 - 回执会按发起 agent 自动送回（同一条本地路由）。
 
+
+## 常驻等待器（收到自动唤醒的关键）
+
+如果上下文里出现「[Mesh 常驻等待器未运行]」，**立即**用 `Bash(run_in_background=true)` 执行它给出的命令
+（`mesh-wait-inbox.mjs … --timeout 86400000 --heartbeat …`）。它会在后台等 mesh 消息，任意回执到达时退出并通知你；
+处理完通知后**再启动下一个**，让等待器始终在跑。这样即使会话空闲，别人派来的消息也能叫醒你。
+
 ## 边界
 
 - `peer` 只填机器名，**不要**写 `machine/user`。
