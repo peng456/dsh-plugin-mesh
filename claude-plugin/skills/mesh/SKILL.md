@@ -57,6 +57,8 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 4. **长任务**（构建/安装/下载，预计 >2 分钟）：先 `mesh_run({ wait: false })` 拿到 `task_id`，
    再用 `mesh_wait({ task_id })` 分段等，避免一个工具调用挂太久。
 5. 回执是 `pendingApproval`：说明对端还没点「允许」，直接告诉用户「已送达，等对方允许」，不要重试。
+6. `queued`（对方只能主动拉取）或 `woken`（本机 DSH，`repliesViaMesh: true`）：按「形态与能力分级」处理——
+   **full** 启动常驻等待器；**dispatch** 走定时任务投递；**display** 汇总给用户。**不要让用户手动敲 mesh_inbox。**
 
 ## 本机 agent 互发（免审批）
 
