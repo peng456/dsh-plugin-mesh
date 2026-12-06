@@ -78,6 +78,19 @@ allowed-tools: mcp__mesh__mesh_peers mcp__mesh__mesh_run mcp__mesh__mesh_inbox A
 （`mesh-wait-inbox.mjs … --timeout 86400000 --heartbeat …`）。它会在后台等 mesh 消息，任意回执到达时退出并通知你；
 处理完通知后**再启动下一个**，让等待器始终在跑。这样即使会话空闲，别人派来的消息也能叫醒你。
 
+
+## 定时兜底（Scheduled）与工作台 Artifacts
+
+**定时消化收件箱**（宿主有 `ListAgents` / `SendMessage` 时最优）：
+- 在 CC 里建一个每 ~2 分钟运行的 Scheduled 任务，提示词就是 `/mesh_schedule` 生成的那段：
+  `mesh_inbox_peek` → 用 `ListAgents` 找对应会话 → `SendMessage` 投递 → `mesh_inbox_ack`。
+- 这样即使当前没有打开的会话，积压消息也会在下次运行时被投递到目标会话。
+- 没有 SendMessage 时退化为：拉取并汇报给用户，不要假装已投递。
+
+**Mesh 工作台 Artifacts**：`resources/read mesh://workbench` 返回与 DSH 面板同源的数据
+（本机、对端、本机 agent、最近任务）。可以用它渲染一个 Mesh 工作台视图（节点/agent/任务），
+字段与 DSH 的 Mesh 面板保持一致。
+
 ## 边界
 
 - `peer` 只填机器名，**不要**写 `machine/user`。
