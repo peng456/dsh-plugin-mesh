@@ -418,9 +418,10 @@ async function handle(msg) {
                     : tier === "dispatch"
                       ? "检查 mesh 收件箱：调用 mesh_inbox_peek。\n" +
                         "如果有消息：用 ListAgents（或 ccd_session_mgmt.list_sessions）找到对应会话（同 thread / toSessionId 优先），\n" +
-                        "逐条用 SendMessage（或 ccd_session_mgmt.send_message）把任务内容投递过去（注明来自 mesh、任务 id）。\n" +
+                        "逐条用 SendMessage（或 ccd_session_mgmt.send_message）把任务内容**原样**投递过去：\n" +
+                        "必须保留末尾「用 mesh_run 回复发起方：peer=… answers=…」的提示，不要摘要、不要改写任务 id；注明来自 mesh。\n" +
                         "投递完成后调用 mesh_inbox_ack 认领这些 id。没有消息就不要打扰用户。\n" +
-                        "若没有 SendMessage 能力，改为汇报给用户，不要假装已投递。"
+                        "若没有 SendMessage 能力，或目标会话没有 mesh 工具，改为把原文汇报给用户并说明无法自动回执，不要假装已投递。"
                       : "检查 mesh 收件箱：调用 mesh_inbox_peek。\n" +
                         "如果有消息：交给本会话处理（CC_cli 有 hook 与常驻等待器，优先由它们接手；\n" +
                         "定时任务只作为兜底：把任务内容整理后汇报或回复）。处理完调用 mesh_inbox_ack。\n" +
