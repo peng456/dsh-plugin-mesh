@@ -30,12 +30,15 @@ description: 生成「定时消化 mesh 收件箱」的提示词（粘贴到 Cla
 ## 第 2 段 · dispatch（投递到对应会话）
 
 ```text
-检查 mesh 收件箱：调用 mesh_inbox_peek。
-如果有消息：用 ListAgents（或 ccd_session_mgmt.list_sessions）找到对应会话（同 thread / toSessionId 优先），
-逐条用 SendMessage（或 ccd_session_mgmt.send_message）把任务内容**原样**投递过去：
-必须保留末尾「用 mesh_run 回复发起方：peer=… answers=…」的提示，不要摘要、不要改写任务 id；注明来自 mesh。
-投递完成后调用 mesh_inbox_ack 认领这些 id。没有消息就不要打扰用户。
-若没有 SendMessage 能力，或目标会话没有 mesh 工具，改为把原文汇报给用户并说明无法自动回执，不要假装已投递。
+检查 mesh 收件箱：调用 mesh_inbox_peek。有消息时逐条处理：
+- toSessionId 以 local_ 开头（CC 会话）：用 ccd_session_mgmt.send_message 把任务内容**原样**注入该会话——
+  必须保留末尾「用 mesh_run 回复发起方：peer=… answers=…」的提示与任务 id，不要摘要、不要改写；注入成功后 mesh_inbox_ack。
+- toSessionId 以 session- 或 mesh- 开头（DSH 会话）：**不要注入**（CC 注入不了 DSH 会话），在本会话处理，
+  用 mesh_run({peer:"local", agent:"<提示里的 agent>", answers:"<任务 id>", task:"结果"}) 回执，节点会把它接回那个 DSH 会话；然后 ack。
+- 没有 toSessionId：用 ccd_session__start_session 开一个**新会话**处理——把整条任务正文（含尾部回执提示与任务 id）
+  原样作为该会话的第一条消息；启动成功即 mesh_inbox_ack；start_session 失败则退回本会话处理，并在汇报里说明原因。
+- 目标会话不存在：按无目标处理，并在汇报时说明。
+没有消息就不要打扰用户。
 ```
 
 ## 第 3 段 · full（hook/等待器优先，定时只兜底）
