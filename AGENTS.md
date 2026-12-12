@@ -69,8 +69,13 @@ Definition of done — all of it, not most of it:
 ```bash
 npm run check     # always
 npm test          # whenever shared code moved (~90 s, network-free)
+npm run cadence   # rhythm check: commits/day, uncommitted age, release tags
 # then a live dispatch, with the receipt quoted in the commit / release note
 ```
+
+`npm run cadence` prints an idle streak. Two or more consecutive days with no
+landing, or an uncommitted change older than two days, means the slice is too big
+or nobody is finishing it — shrink it the same day.
 
 Known anti-patterns from this repo's own history: "wired but not connected", a gate
 that only exists in a comment, docs written before the code, and "should work" — the

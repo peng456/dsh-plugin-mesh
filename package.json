@@ -133,6 +133,7 @@
     "verify:upgrade-live": "node scripts/verify-upgrade-live.mjs",
     "selftest:verify-live": "node scripts/verify-upgrade-live.mjs --self-test",
     "release:plan": "node scripts/release-plan.mjs",
+    "cadence": "node scripts/cadence.mjs",
     "release-plugin": "bash scripts/release-plugin.sh",
     "check:loadable": "node scripts/check-loadable.mjs --allow-missing-runtime-dep",
     "check:install": "node scripts/check-install-safe.mjs",
