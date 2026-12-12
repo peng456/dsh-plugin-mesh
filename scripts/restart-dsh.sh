@@ -302,8 +302,14 @@ app_pid_list() { app_pids | tr '\n' ' '; }
     || echo "$(date '+%T') [FAIL] DSH Desktop 没起来，可能需要手动打开"
   echo "=== $(date '+%F %T') 完成 ==="
 
-  # 清理自身，避免每次登录都重跑
+  # 清理自身，避免每次登录都重跑。
+  #
+  # **顺序不能反**：这段代码跑在 launchd 自己托管的作业里，bootout 的
+  # 第一个动作就是杀掉本进程 —— 先 bootout 的话，后面的 rm 永远执行不到。
+  # 实测：01:14 那次重启日志已经写到「完成」，plist 却还留在
+  # ~/Library/LaunchAgents，下次登录会把 DSH 再重启一次（RunAtLoad）。
+  # 所以先删 plist（这才是「下次登录不再跑」的关键），再 bootout。
+  rm -f "$PLIST"
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null \
     || launchctl unload "$PLIST" 2>/dev/null || true
-  rm -f "$PLIST"
 } >> "$LOG" 2>&1
