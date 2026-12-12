@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Mesh 状态</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d1117; color: #e6edf3; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid #21262d; position: sticky; top: 0; background: #0d1117f2; backdrop-filter: blur(6px); z-index: 2; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header .meta { color: #8b949e; font-size: 12px; }
+  header button { margin-left: auto; background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  header button:hover { background: #30363d; }
+  main { padding: 16px 20px 48px; display: flex; flex-direction: column; gap: 22px; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8b949e; margin: 0 0 8px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #161b22; vertical-align: top; }
+  th { color: #8b949e; font-weight: 500; white-space: nowrap; }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+  tbody tr:hover { background: #161b22; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; border: 1px solid #30363d; }
+  .ok { color: #3fb950; border-color: #238636; }
+  .bad { color: #f85149; border-color: #da3633; }
+  .warn { color: #d29922; border-color: #9e6a03; }
+  .idle { color: #8b949e; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .card { background: #161b22; border: 1px solid #21262d; border-radius: 8px; padding: 10px 12px; }
+  .card .k { color: #8b949e; font-size: 11px; }
+  .card .v { font-size: 16px; margin-top: 2px; word-break: break-all; }
+  .empty { color: #6e7681; padding: 6px 8px; }
+  .box { margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mesh 状态</h1>
+  <span class="meta" id="meta">加载中…</span>
+  <button id="refresh">刷新</button>
+</header>
+<main>
+  <section><h2>概览</h2><div class="cards" id="cards"></div></section>
+  <section><h2>本机 agent</h2><div id="agentsBox"></div></section>
+  <section><h2>队列中的消息</h2><div id="queueBox"></div></section>
+  <section><h2>对端</h2><div id="peersBox"></div></section>
+  <section><h2>最近的入站</h2><div id="inBox"></div></section>
+  <section><h2>最近的出站</h2><div id="outBox"></div></section>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
+  const cls = (s) => {
+    s = String(s || "");
+    if (/^(200|ok|injected|delivered|dispatched|accepted)/.test(s)) return "ok";
+    if (/fail|error|reject|timeout/.test(s)) return "bad";
+    if (/queued|pending|wait|offline/.test(s)) return "warn";
+    return "idle";
+  };
+  function tbl(cols, rows) {
+    if (!rows || !rows.length) return `<div class="empty">（空）</div>`;
+    let h = "<table><thead><tr>";
+    for (const c of cols) h += `<th>${esc(c[1])}</th>`;
+    h += "</tr></thead><tbody>";
+    for (const r of rows) {
+      h += "<tr>";
+      for (const c of cols) {
+        const v = r[c[0]];
+        const cell = c[0] === "status"
+          ? `<span class="tag ${cls(v)}">${esc(v || "-")}</span>`
+          : esc(v);
+        h += `<td${c[2] ? ` class="${c[2]}"` : ""}>${cell}</td>`;
+      }
+      h += "</tr>";
+    }
+    return h + "</tbody></table>";
+  }
+  function render(d) {
+    $("meta").textContent = `${d.self.machine} · v${d.self.version} · ${d.self.host}:${d.self.port} · ${new Date(d.at).toLocaleTimeString()}`;
+    const totalPending = d.pending.reduce((n, b) => n + b.count, 0);
+    const queueTotal = (d.queue?.pending || 0) + (d.queue?.awaiting || 0);
+    const cards = [
+      ["节点", d.self.nodeId || "-"],
+      ["机器", d.self.machine || "-"],
+      ["版本", d.self.version || "-"],
+      ["在线 agent", `${d.agents.filter((a) => a.status !== "offline").length} / ${d.agents.length}`],
+      ["队列中", String(queueTotal)],
+      ["对端在线", `${d.peers.filter((p) => p.online).length} / ${d.peers.length}`],
+    ];
+    $("cards").innerHTML = cards.map(([k, v]) => `<div class="card"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("");
+    $("agentsBox").innerHTML = tbl([["agentId", "agent", "mono"], ["label", "名字"], ["kind", "类型"], ["tier", "档位"], ["status", "状态"]], d.agents);
+    let ph = "";
+    for (const b of d.pending) {
+      ph += `<div class="box"><strong>${esc(b.agentId)}</strong> <span class="tag ${b.count ? "warn" : "idle"}">${b.count} 条</span>`;
+      if (b.items.length) ph += tbl([["id", "id", "mono"], ["answers", "answers", "mono"], ["at", "时间", "mono"], ["task", "内容"]], b.items);
+      ph += "</div>";
+    }
+    const ago = (s) => {
+      const t = Date.parse(s);
+      if (!t) return "-";
+      const sec = Math.max(0, (Date.now() - t) / 1000);
+      return sec < 60 ? Math.round(sec) + "s" : sec < 3600 ? Math.round(sec / 60) + "m" : Math.round(sec / 3600) + "h";
+    };
+    let qh = `<div class="box"><strong>等待回执</strong> <span class="tag ${d.queue?.awaiting ? "warn" : "idle"}">${d.queue?.awaiting || 0} 条</span></div>`;
+    qh += tbl([["id", "id", "mono"], ["toMachine", "目标机器"], ["toAgent", "交给"], ["ageSec", "已等", "mono"], ["task", "内容"]],
+      (d.awaiting || []).map((t) => ({ ...t, ageSec: ago(t.at) })));
+    qh += `<div class="box"><strong>待拉取（收件箱）</strong> <span class="tag ${d.queue?.pending ? "warn" : "idle"}">${d.queue?.pending || 0} 条</span></div>`;
+    qh += ph || `<div class="empty">（空）</div>`;
+    $("queueBox").innerHTML = qh;
+    $("peersBox").innerHTML = tbl([["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"]],
+      d.peers.map((p) => ({ ...p, online: p.online ? "在线" : "离线", agents: p.agents.join(", ") || "-" })));
+    $("inBox").innerHTML = tbl([["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["answers", "回执给", "mono"], ["at", "时间", "mono"], ["task", "内容"]], d.inbound);
+    $("outBox").innerHTML = tbl([["id", "id", "mono"], ["toMachine", "目标机器"], ["toAgent", "交给"], ["status", "状态"], ["answers", "回执给", "mono"], ["at", "时间", "mono"], ["task", "内容"]], d.outbound);
+  }
+  async function tick() {
+    try {
+      const r = await fetch("/mesh/v1/ui/data", { cache: "no-store" });
+      if (!r.ok) { $("meta").textContent = `读取失败：HTTP ${r.status}`; return; }
+      render(await r.json());
+    } catch (e) {
+      $("meta").textContent = "读取失败：" + e.message;
+    }
+  }
+  $("refresh").onclick = tick;
+  tick();
+  setInterval(tick, 2000);
+</script>
+</body>
+</html>
