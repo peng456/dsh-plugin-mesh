@@ -38,6 +38,7 @@ Verify after restart: `GET http://127.0.0.1:45917/mesh/v1/health` returns JSON c
 
 - Sends a JSON heartbeat to UDP multicast `239.255.42.99:45892` every `announceIntervalMs` (default 5000 ms) and listens on the same group.
 - Serves a small HTTP peer API on TCP port 45917 (configurable via `port`).
+- **Manual peers** (`manualPeers`, panel 「连接 → 手动对端」): a list of `host:port` targets probed on start and on every scan, in addition to multicast and subnet scan. The recorded endpoint keeps **the port you typed**, not the peer's self-reported `port` — that is what makes an ssh port-forward usable as a first-class path: run `ssh -L 127.0.0.1:45931:127.0.0.1:45917 root@peer` on this machine and add `127.0.0.1:45931` here; the peer does the mirror-image forward and adds its own local port. `POST /mesh/api/peers/manual {address}` adds one (persisted in `state.json` under `manualPeers`, survives restarts) and probes it immediately; `POST /mesh/api/peers/manual/remove {address}` removes it without blacklisting (a peer that can still be discovered returns on its next heartbeat). `/mesh/api/state`'s `config.manualPeers` returns the effective list.
 - Optionally starts bundled Go sidecars, each running a userspace Tailscale node (tsnet) for one tailnet channel. Multiple channels can run at once: one machine identity, several reachability paths. No TUN device is created, so the host cannot route to `100.x.y.z`; all tailnet traffic is proxied through the matching sidecar. The binary is downloaded per-platform on first use and verified against checksums pinned in the plugin source.
 - Auto-creates an agent session on the receiving machine when a task arrives, then routes that task to a new or reused session.
 - Reports a structured `osInfo` card entry (host) and a `systems[]` array: host first, then environments such as WSL distros on Windows (`kind: "wsl"`, Linux `platform`, distro name/version). Older peers only send `os`, and the UI falls back to parsing it; purely display data, at most 4 systems.
@@ -196,6 +197,7 @@ Override by id in the profile's `cordis.patch.yml`:
 | `scanIntervalMs` | natural | `60000` | |
 | `scanConcurrency` | natural | `64` | |
 | `scanTimeoutMs` | natural | `800` | |
+| `manualPeers` | string[] | `[]` | Extra `host:port` peers to probe (see “Manual peers”). Entries added from the panel are persisted separately in `state.json`; the effective list is the union of both. |
 | `pingIntervalMs` | natural | `10000` | LAN health probe period |
 | `tsnetProbeIntervalMs` | natural | `60000` | Tailnet health probe period |
 | `requirePairing` | boolean | `false` | Setting it `true` here pins pairing on; otherwise the Mesh panel's pairing switch (persisted in `state.json`) decides. Sensitive peer routes require the pairing token regardless of this switch (see `route-policy`) |

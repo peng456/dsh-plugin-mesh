@@ -6649,6 +6649,114 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /**
+     * 手动对端：用户填一个 `ip:port`，宿主立刻探一次并登记。
+     *
+     * 为什么需要它：自动发现只有组播、网段扫描、tailnet 三条路。两台机器之间
+     * 若只有一条确定的通路（ssh 端口转发、VPN 固定地址、跨网映射），自动发现
+     * 永远看不见对方——这里让用户直接把那条通路写进来，宿主用**用户填的端口**
+     * 登记（而不是对端自报的端口），隧道场景才不会指错地方。
+     */
+    function ManualPeersBody({ cfg, push, reload }) {
+      const list = Array.isArray(cfg && cfg.manualPeers) ? cfg.manualPeers : [];
+      const [value, setValue] = react.useState("");
+      const [busy, setBusy] = react.useState("");
+
+      const add = async () => {
+        const address = value.trim();
+        if (!address || busy) return;
+        setBusy("add");
+        try {
+          const r = await api("/peers/manual", { address });
+          if (r && r.ok) {
+            push("success", r.duplicate ? `${address} 已经在列表里` : `已添加 ${address}，正在探测`);
+            setValue("");
+            await reload();
+          } else {
+            push("error", `添加失败：${apiErr(r)}`);
+          }
+        } catch (e) {
+          push("error", `添加失败：${String((e && e.message) || e)}`);
+        } finally {
+          setBusy("");
+        }
+      };
+
+      const remove = async (address) => {
+        if (busy) return;
+        setBusy(address);
+        try {
+          const r = await api("/peers/manual/remove", { address });
+          if (r && r.ok) {
+            // 配置里钉着的条目删完还会在，必须说清楚，否则用户会以为按钮坏了
+            push(
+              r.pinnedByConfig ? "warn" : "success",
+              r.pinnedByConfig ? `${address} 已移除，但插件配置里仍钉着这一条` : `已移除 ${address}`,
+            );
+            await reload();
+          } else {
+            push("error", `移除失败：${apiErr(r)}`);
+          }
+        } catch (e) {
+          push("error", `移除失败：${String((e && e.message) || e)}`);
+        } finally {
+          setBusy("");
+        }
+      };
+
+      return h(
+        "div",
+        null,
+        h(
+          "p",
+          { className: "mesh-hint" },
+          "填对方可直连的 ip:port。跨网时最常用的是 ssh 转发出来的本地口：",
+          h("br"),
+          h("code", null, "ssh -L 127.0.0.1:45931:127.0.0.1:45917 root@<对方>"),
+          " 之后这里填 ",
+          h("code", null, "127.0.0.1:45931"),
+          "。",
+        ),
+        h(
+          "div",
+          { className: "mesh-inline-form", style: { marginTop: 10 } },
+          h("input", {
+            className: "mesh-input",
+            value,
+            placeholder: "127.0.0.1:45931",
+            "aria-label": "手动对端地址",
+            onChange: (e) => setValue(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === "Enter") add();
+            },
+          }),
+          h(
+            Button,
+            { variant: "primary", size: "sm", loading: busy === "add", disabled: !value.trim(), onClick: add },
+            "添加",
+          ),
+        ),
+        list.length === 0
+          ? h("p", { className: "mesh-hint", style: { marginTop: 10 } }, "还没有手动对端。")
+          : h(
+              "div",
+              { style: { marginTop: 10, display: "flex", flexDirection: "column", gap: 6 } },
+              list.map((address) =>
+                h(
+                  "div",
+                  { key: address, style: { display: "flex", alignItems: "center", gap: 8 } },
+                  h("code", { style: { flex: "1 1 auto" } }, address),
+                  h(
+                    Button,
+                    { variant: "ghost", size: "sm", loading: busy === address, onClick: () => remove(address) },
+                    "移除",
+                  ),
+                ),
+              ),
+            ),
+      );
+    }
+
     function SettingsSection({ id, icon, title, subtitle, status, open, onToggle, children }) {
       return h(
         "section",
@@ -7458,6 +7566,23 @@ window.__ModuleLoader__.load({
               onToggle: () => toggle("pairing"),
             },
             h(PairingBody, { self, cfg, push, reload }),
+          ),
+          h(
+            SettingsSection,
+            {
+              id: "manual",
+              icon: "plug",
+              title: "手动对端",
+              subtitle: Array.isArray(cfg.manualPeers) && cfg.manualPeers.length
+                ? `${cfg.manualPeers.length} 个地址 · 自动发现够不着时用`
+                : "自动发现够不着对方时，手填 ip:port",
+              status: Array.isArray(cfg.manualPeers) && cfg.manualPeers.length
+                ? h(Badge, { kind: "ok" }, String(cfg.manualPeers.length))
+                : null,
+              open: open === "manual",
+              onToggle: () => toggle("manual"),
+            },
+            h(ManualPeersBody, { cfg, push, reload }),
           ),
           tsnet
             ? h(
