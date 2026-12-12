@@ -155,7 +155,7 @@ macOS（Intel / Apple Silicon）· Windows · Linux · Android（Termux）· WSL
 | 英文快速上手 | [`README.en.md`](README.en.md) |
 | 设计取舍、组播/防火墙/tsnet 细节、配置项全表、排障 | [`docs/DESIGN-NOTES.md`](https://github.com/peng456/dsh-plugin-mesh/blob/main/docs/DESIGN-NOTES.md) |
 | 设计与实施记录（任务追踪 / 同机多 agent / 身份与通道 / 放置） | [`docs/design/`](https://github.com/peng456/dsh-plugin-mesh/tree/main/docs/design) |
-| 改这个仓库前的硬约束与坑 | [`AGENTS.md`](AGENTS.md) |
+| 改这个仓库前的迭代纪律（一版一个行为、要实测回执）、硬约束与坑 | [`AGENTS.md`](AGENTS.md) |
 | 参与开发、发版流程 | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 贡献者名单（每个 PR / issue 换来了什么） | [`CONTRIBUTORS.md`](CONTRIBUTORS.md) |
 
@@ -171,6 +171,10 @@ npm install
 npm run check
 npm test
 ```
+
+**开发节奏**：一版一个行为 —— 每个切片要在一次会话里走完 `check → test → 实测 → 发版`，
+没留下一次真实 `mesh_run` 回执的不算完成；工作区里同时压着两个未发布的行为，
+先拆成两个提交再动手。完整规矩见 [`AGENTS.md`](AGENTS.md) 第 2 节。
 
 有问题或想提需求：<https://github.com/peng456/dsh-plugin-mesh/issues> · 邮箱 `geekstartup@163.com`
 

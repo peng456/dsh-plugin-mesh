@@ -264,11 +264,11 @@ npm run selftest:prompt  # task prompt generation
 npm run build:sidecar    # rebuild the Go tsnet sidecar (cross-platform)
 ```
 
-`AGENTS.md` in the repository root carries the operating guide for coding agents: hard constraints, known traps, and file map. Read it before changing this project.
+`AGENTS.md` in the repository root carries the operating guide for coding agents: the iteration discipline (one behaviour per released slice, live receipt required), hard constraints, known traps, and file map. Read it before changing this project.
 
 ## Documentation map
 
-- `AGENTS.md` — agent operating guide, constraints, traps (English)
+- `AGENTS.md` — agent operating guide: iteration discipline, constraints, traps (English)
 - `README.en.md` — short English quickstart (English)
 - `README.md` — user-facing entry (Chinese): what it gives you, 5-minute start, safety, FAQ
 - `CONTRIBUTORS.md` — who contributed what: per-PR and per-issue ledger of external contributions (Chinese)

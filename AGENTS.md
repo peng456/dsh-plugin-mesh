@@ -31,7 +31,58 @@ There is a third, separate program: `sidecar/` is a **Go** binary that runs a
 userspace Tailscale node (tsnet). It is compiled per platform, published as GitHub
 release assets, and downloaded at runtime by `lib/tsnet/download.js`.
 
-## 2. Zero to running (development)
+## 2. Iteration discipline — read this before your first slice
+
+Time, people and upstream support are all uncertain here, and the surrounding stack
+(models, SDKs, plugin formats) changes weekly. The only iteration style that survives
+that is **AI drives AI, in small released steps, verified by use** — not by design
+review up front.
+
+A *slice* is one behaviour an agent can use this week. Not an architecture, not a
+refactor with no user, not a plan written ahead of the work.
+
+1. **A slice ships or it gets cut.** If it cannot go `check → test → live → release`
+   in one sitting, shrink it until it can. Two unreleased behaviours stacked in the
+   working tree is the failure this section exists to prevent: **WIP = 1**. If you
+   find two behaviours uncommitted, split them into two commits before anything else.
+2. **Live proof, not green tests.** Done means a real dispatch exercised it —
+   `mesh_run` to another machine (Mac / `hos` / `文超-win`) or the two-instance dev
+   host — and the receipt is quoted in the commit or release note:
+   `receipt: Mac → hos · 1 mesh_run · 3.1s · session reused ✓`.
+   `npm run check` only proves the file parses.
+3. **Requirements come from agent usage.** Dispatch failures, inbox receipts and
+   friction an agent actually hit outrank anything in a roadmap. A feature nobody
+   dispatched is a hypothesis, not a feature.
+4. **Reversible first.** A slice lands with its rollback path — atomic upgrade/rollback,
+   a kill switch, or a flag whose default restores the old behaviour — and with proof
+   the gate has teeth (hard constraint 7), in the same commit.
+5. **Explore in parallel, promote only what is proven.** Volatile unknowns (new
+   models, SDK shapes, plugin APIs) get probed by subagents or throwaway scripts;
+   only results that survived the probe enter `main`.
+6. **Patch bumps, dense cadence.** One behaviour, one version, one release-note line
+   stating what an agent can now do. Never hold a release to accumulate changes.
+7. **Delete as you go.** If a slice makes docs, flags or adapters wrong, it deletes
+   them in the same commit. Stale instructions are bugs here (hard constraint 2).
+
+Definition of done — all of it, not most of it:
+
+```bash
+npm run check     # always
+npm test          # whenever shared code moved (~90 s, network-free)
+# then a live dispatch, with the receipt quoted in the commit / release note
+```
+
+Known anti-patterns from this repo's own history: "wired but not connected", a gate
+that only exists in a comment, docs written before the code, and "should work" — the
+git log is the counter-argument to all four.
+
+The goal this serves: mesh should be the best way for agents to talk to each other
+before AGI arrives. That is measured in dispatches that actually succeeded between
+real agents, not in features on a roadmap.
+
+---
+
+## 3. Zero to running (development)
 
 ```bash
 npm install                       # dev deps only; @deepseek-ai/* come from the host
@@ -60,7 +111,7 @@ The dev host's web server is **not** behind DSH Desktop's request gate, so
 `/mesh/api/*` can be driven with curl there — production cannot (it returns 403
 unless the request carries the renderer token).
 
-## 3. Hard constraints — do not violate
+## 4. Hard constraints — do not violate
 
 1. **Never let a probe failure look like a negative fact.** `ENOENT` means "not
    installed"; a timeout means "we did not get an answer". These must stay
@@ -103,7 +154,7 @@ unless the request carries the renderer token).
    real `ssh2` back to `dependencies`, and never edit `lib/vendor/**` by hand —
    `npm run check:vendor` recomputes its hashes offline and rejects install scripts.
 
-## 4. Architecture map
+## 5. Architecture map
 
 ```
 lib/index.js          host half: config schema, discovery orchestration, peer HTTP
@@ -131,7 +182,7 @@ Key data flow for an inbound task: `POST /mesh/v1/task` → `handleInboundTask` 
 reuse the session bound to the conversation key, or create one via `wakeAgent` →
 inject the prompt → the peer's agent replies by calling `mesh_run`.
 
-## 5. Test map
+## 6. Test map
 
 | Suite | Command | Covers |
 |---|---|---|
@@ -155,7 +206,7 @@ sessions (costs tokens).
 Everything in `npm test` is **network-free** — the discovery self-test uses a
 private multicast group so it cannot pollute a real LAN.
 
-## 6. Releasing
+## 7. Releasing
 
 **Normal path: merge to `main` and stop touching it.** `.github/workflows/release.yml`
 tests, decides the version from the commit message, bumps `package.json` +
@@ -196,7 +247,7 @@ Notes:
 - Anything non-obvious about the pipeline (state machine, retries, rollback,
   branch-protection caveat) belongs in `docs/RELEASE.md`, not in this file.
 
-## 7. Things that will waste your time if you do not know them
+## 8. Things that will waste your time if you do not know them
 
 - **Android has no `/tmp`** (read-only root). Use `$TMPDIR`.
 - **GUI-launched dsh inherits a minimal `PATH`**; runtime probes must augment it.
@@ -209,6 +260,6 @@ Notes:
 - The author's machines: a Mac (this repo), `hos` (Android), `文超-win` (Windows).
   Tasks are dispatched between them with `mesh_run`.
 
-## 8. Contact
+## 9. Contact
 
 geekstartup@163.com · https://github.com/peng456/dsh-plugin-mesh/issues
