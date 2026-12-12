@@ -31,12 +31,13 @@ DELAY="${MESH_RESTART_DELAY:-45}"
 # 所以：优先正在运行的那个，否则取版本号最高的。
 detect_app() {
   local running bundle best="" best_ver="" ver
-  running="$(ps -eo command= 2>/dev/null | grep -oE '/Applications/DSH Desktop[^/]*\.app/Contents/MacOS/' | head -1)"
+  running="$(ps -eo command= 2>/dev/null | grep -oE '/Applications/(DSH Desktop|DeepSeek Harness)[^/]*\.app/Contents/MacOS/' | head -1)"
   if [ -n "$running" ]; then
     printf '%s' "${running%/Contents/MacOS/}"
     return 0
   fi
-  for bundle in /Applications/"DSH Desktop"*.app "$HOME"/Applications/"DSH Desktop"*.app; do
+  for bundle in /Applications/"DSH Desktop"*.app /Applications/"DeepSeek Harness"*.app \
+                "$HOME"/Applications/"DSH Desktop"*.app "$HOME"/Applications/"DeepSeek Harness"*.app; do
     [ -d "$bundle" ] || continue
     [ -f "$bundle/Contents/Resources/app/lib/desktop-cli.js" ] || continue
     ver="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
