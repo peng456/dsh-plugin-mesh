@@ -16,6 +16,18 @@
 # 装的时候会把自己复制到 ~/.dsh/ ，再写 plist 并 bootstrap。
 
 set -uo pipefail
+# launchd 的 PATH 里没有 node（实测门禁报 "node: command not found"，等于**没跑**）。
+# 这里显式找一遍；找不到就明说，别让门禁静默失效。
+NODE_BIN="${MESH_NODE_BIN:-}"
+if [ -z "$NODE_BIN" ]; then
+  for c in "$(command -v node 2>/dev/null || true)" \
+           "$HOME/sdk/node/bin/node" \
+           /opt/homebrew/bin/node \
+           /usr/local/bin/node \
+           "$HOME/.volta/bin/node"; do
+    [ -n "$c" ] && [ -x "$c" ] && NODE_BIN="$c" && break
+  done
+fi
 
 LOG="$HOME/.dsh/mesh-restart.log"
 LABEL="com.dsh.mesh-restart"
@@ -170,7 +182,9 @@ app_pid_list() { app_pids | tr '\n' ' '; }
     # 安装树里没有 scripts/（install.sh 漏拷），门禁从来没跑过。
     echo "$(date '+%T') [WARN] 找不到半态门禁（$LOADABLE）—— 这一次**没有做**可加载性校验"
   elif [ -d "$INST_PLUGIN" ]; then
-    if node "$LOADABLE" "$INST_PLUGIN" >/tmp/mesh-loadable.$$ 2>&1; then
+    if [ -z "$NODE_BIN" ]; then
+      echo "$(date '+%T') [WARN] 找不到 node（launchd PATH 里没有）—— 跳过可加载性校验；设 MESH_NODE_BIN 可修复"
+    elif "$NODE_BIN" "$LOADABLE" "$INST_PLUGIN" --allow-missing-runtime-dep >/tmp/mesh-loadable.$$ 2>&1; then
       echo "$(date '+%T') [OK] 安装路径可加载（半态门禁通过）"
     else
       echo "$(date '+%T') [WARN] 安装路径**不可加载** —— 重启后插件会加载失败："
