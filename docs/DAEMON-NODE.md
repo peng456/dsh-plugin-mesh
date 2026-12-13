@@ -44,9 +44,11 @@ health/peers 形状、远端 501）。
       对端收到后按本机投递（payload.peer 置 "local"，避免二次转发回环）；
 - [x] 回执路由：taskId → 回给谁（outbound/inbound/local 三类）；对端回执经
       `replyTo` 转回，本机回执入发起 agent 队列。实测 A→B→A 全链路。
-- [ ] tsnet 通道、主动扫描还没搬（组播名片已有，`--announce`）；
-      完整 route-policy（token/open 分级）目前是"配对开则全要 token"，比现役更严，
-      切换前按 route-policy.js 对齐。
+- [x] 主动扫描：`--scan`（默认关，`--scan-interval` 可调），复用 `scan.js`，
+      命中即 `discovery.note` —— 组播被挡时的兜底；
+- [x] route-policy 对齐：health/hello 公开、**peers 永远要 token**、task 仅在配对
+      打开时要 token（与 `lib/route-policy.js` 同构）；
+- [ ] tsnet 通道还没搬（sidecar 归属待定）；切换前的最后一块。
 
 自测：`_selftest-daemon-node.mjs` 覆盖「A 经手动对端把任务送到 B 的队列」、
 「配对码错误明确失败（502）」、「开了配对码无 token 入站被 403」。
