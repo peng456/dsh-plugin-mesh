@@ -137,6 +137,14 @@ function tbl(cols, rows) {
   return h + "</tbody></table>";
 }
 
+/**
+ * 历史记录里 agent 字段可能是空的（老版本落盘时没写 toAgent/fromAgent）。
+ * 语义上：入站没写 toAgent = 交给本机 DSH；出站没写 fromAgent = 本机 DSH 发起。
+ * 所以展示/过滤时一律兜底到 "dsh:default"，否则按 agent 看会一片空白（实测踩到）。
+ */
+const SELF_AGENT = "dsh:default";
+const agentOf = (v) => (String(v ?? "").trim() || SELF_AGENT);
+
 /** 视角过滤：''=全部；否则只看该 agent 的队列/收件/出站。 */
 function applyView(d) {
   const v = $("viewer").value;
@@ -145,9 +153,9 @@ function applyView(d) {
     ...d,
     agents: d.agents,
     pending: d.pending.filter((b) => b.agentId === v),
-    awaiting: (d.awaiting || []).filter((t) => t.fromAgent === v),
-    inbound: d.inbound.filter((t) => t.toAgent === v),
-    outbound: d.outbound.filter((t) => t.fromAgent === v),
+    awaiting: (d.awaiting || []).filter((t) => agentOf(t.fromAgent) === v),
+    inbound: d.inbound.filter((t) => agentOf(t.toAgent) === v),
+    outbound: d.outbound.filter((t) => agentOf(t.fromAgent) === v),
   };
 }
 
@@ -212,11 +220,11 @@ function render(raw) {
   const pass = (t) => !f || [t.id, t.from, t.fromMachine, t.toAgent, t.toMachine, t.task, t.status].join(" ").toLowerCase().includes(f);
   $("inBox").innerHTML = tbl(
     [["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["at", "时间", "mono"], ["task", "内容"]],
-    d.inbound.filter(pass),
+    d.inbound.filter(pass).map((t) => ({ ...t, toAgent: agentOf(t.toAgent) })),
   );
   $("outBox").innerHTML = tbl(
     [["id", "id", "mono"], ["toMachine", "目标"], ["answers", "回执给", "mono"], ["status", "状态"], ["at", "时间", "mono"], ["task", "内容"]],
-    d.outbound.filter(pass),
+    d.outbound.filter(pass).map((t) => ({ ...t, fromAgent: agentOf(t.fromAgent) })),
   );
 }
 
