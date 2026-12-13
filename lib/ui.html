@@ -42,6 +42,7 @@
 <main>
   <section><h2>概览</h2><div class="cards" id="cards"></div></section>
   <section><h2>本机 agent</h2><div id="agentsBox"></div></section>
+  <section><h2>MCP daemon（CC 接入层）</h2><div id="daemonBox"></div></section>
   <section><h2>队列中的消息</h2><div id="queueBox"></div></section>
   <section><h2>对端</h2><div id="peersBox"></div></section>
   <section><h2>最近的入站</h2><div id="inBox"></div></section>
@@ -75,6 +76,10 @@
     }
     return h + "</tbody></table>";
   }
+  function agoText(ms) {
+    const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    return sec < 60 ? sec + "s" : sec < 3600 ? Math.round(sec / 60) + "m" : Math.round(sec / 3600) + "h";
+  }
   function render(d) {
     $("meta").textContent = `${d.self.machine} · v${d.self.version} · ${d.self.host}:${d.self.port} · ${new Date(d.at).toLocaleTimeString()}`;
     const totalPending = d.pending.reduce((n, b) => n + b.count, 0);
@@ -107,6 +112,14 @@
     qh += `<div class="box"><strong>待拉取（收件箱）</strong> <span class="tag ${d.queue?.pending ? "warn" : "idle"}">${d.queue?.pending || 0} 条</span></div>`;
     qh += ph || `<div class="empty">（空）</div>`;
     $("queueBox").innerHTML = qh;
+    $("daemonBox").innerHTML = tbl(
+      [["identity", "身份"], ["pid", "pid"], ["sessions", "会话"], ["requests", "请求"], ["lastActivity", "最近活动"], ["startedAt", "运行时长"]],
+      (d.daemons || []).map((x) => ({
+        ...x,
+        lastActivity: x.lastActivity ? agoText(Number(x.lastActivity)) + "前" : "-",
+        startedAt: x.startedAt ? agoText(Number(x.startedAt)) : "-",
+      })),
+    );
     $("peersBox").innerHTML = tbl([["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"]],
       d.peers.map((p) => ({ ...p, online: p.online ? "在线" : "离线", agents: p.agents.join(", ") || "-" })));
     $("inBox").innerHTML = tbl([["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["answers", "回执给", "mono"], ["at", "时间", "mono"], ["task", "内容"]], d.inbound);
