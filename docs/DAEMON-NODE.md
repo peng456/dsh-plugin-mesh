@@ -42,17 +42,22 @@ health/peers 形状、远端 501）。
       `state.requirePairing` 打开时，除 health/hello 外一律要 `x-dsh-mesh-token`；
 - [x] 远端派发：`POST /mesh/v1/task {peer:"<机器>"}` → 转发到对端（带配对码）；
       对端收到后按本机投递（payload.peer 置 "local"，避免二次转发回环）；
-- [ ] 组播名片里的能力/agent 刷新已有（5s 一次），但 tsnet 通道、主动扫描、
-      完整 route-policy（token/open 分级）还没搬 —— 切换前必须补齐。
+- [x] 回执路由：taskId → 回给谁（outbound/inbound/local 三类）；对端回执经
+      `replyTo` 转回，本机回执入发起 agent 队列。实测 A→B→A 全链路。
+- [ ] tsnet 通道、主动扫描还没搬（组播名片已有，`--announce`）；
+      完整 route-policy（token/open 分级）目前是"配对开则全要 token"，比现役更严，
+      切换前按 route-policy.js 对齐。
 
 自测：`_selftest-daemon-node.mjs` 覆盖「A 经手动对端把任务送到 B 的队列」、
 「配对码错误明确失败（502）」、「开了配对码无 token 入站被 403」。
 
-### Phase 3 —— 唤醒桥
+### Phase 3 —— 唤醒桥（传输层已落地）
 
-- DSH 插件订阅 daemon：`subscribe(sessionId, agentId)`；daemon 有任务时发"唤醒请求"；
-- 桥用 `agents.resume({ resumeSessionId })` 接回会话并注入；处理完把 `answers` 交回；
-- 没有 DSH 在跑时，队列仍在 daemon 里排队（不丢），DSH 起来后补投。
+- `lib/node/bridge.mjs`：DSH 侧的桥传输 —— 连 daemon 的 UDS、注册 agent、
+  claim 任务、回调 `onTask`、用 `answers` 回执；**不 import 宿主**，可独立测；
+- 实测：A 派任务 → B 上的 bridge 认领 → 回调回执 → A 的发起 agent 收到（10 条自测）；
+- 还差：在 index.js 里接 `ctx.agents`（resume/followup）与配置开关
+  `MESH_BRIDGE_SOCKET`；没 DSH 在跑时队列留在 daemon（已具备）。
 
 ### Phase 4 —— 切换
 
