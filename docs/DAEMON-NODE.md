@@ -34,11 +34,19 @@ claim 租约 + ack）、`/mesh/v1/health`、`/mesh/v1/peers`、`/mesh/v1/task`
 自测：`lib/_selftest-daemon-node.mjs`（注册 → 投递 → 拉取 → 认领 → ack、
 health/peers 形状、远端 501）。
 
-### Phase 2 —— 发现与远端派发
+### Phase 2 —— 发现与远端派发（已落地，部分）
 
-- 复用 `discovery.js` + `scan.js` + `peer-address.js`：组播名片、扫描、手动对端；
-- 对端 HTTP：`tokenAuthed`/配对码/route-policy 一并搬（安全边界不能丢）；
-- 远端派发 + 回执认领：与现有 `dispatchTaskToPeer` 等价实现。
+- [x] 手动对端：`--peer name=host:port`（也用于跨网段手填），复用 `discovery.note`；
+- [x] 组播发现：`--announce` 打开（默认关，避免和现役节点抢广播）；
+- [x] 配对码：`--secret` 或读 `state.json` 的 secret；`--require-pairing` 或
+      `state.requirePairing` 打开时，除 health/hello 外一律要 `x-dsh-mesh-token`；
+- [x] 远端派发：`POST /mesh/v1/task {peer:"<机器>"}` → 转发到对端（带配对码）；
+      对端收到后按本机投递（payload.peer 置 "local"，避免二次转发回环）；
+- [ ] 组播名片里的能力/agent 刷新已有（5s 一次），但 tsnet 通道、主动扫描、
+      完整 route-policy（token/open 分级）还没搬 —— 切换前必须补齐。
+
+自测：`_selftest-daemon-node.mjs` 覆盖「A 经手动对端把任务送到 B 的队列」、
+「配对码错误明确失败（502）」、「开了配对码无 token 入站被 403」。
 
 ### Phase 3 —— 唤醒桥
 
