@@ -85,6 +85,7 @@
   <span class="chip">节点 <b id="nodeId" class="mono">-</b></span>
   <span class="chip"><b id="machine">-</b></span>
   <span class="chip">对端 <b id="peerCount">0</b></span>
+  <span class="chip" id="bridgeChip" style="display:none"></span>
   <span class="chip">视角 <select id="viewer" style="width:auto;border:0;background:transparent;color:inherit;font:inherit;padding:0 2px">
     <option value="">全部</option>
   </select></span>
@@ -289,6 +290,19 @@ function render(raw) {
   const keepV = vsel.value;
   vsel.innerHTML = '<option value="">全部</option>' + raw.agents.map((a) => '<option value="' + esc(a.agentId) + '">' + esc(a.label || a.agentId) + "</option>").join("");
   vsel.value = [...vsel.options].some((o) => o.value === keepV) ? keepV : "";
+
+  const bp = raw.bridge;
+  const chip = $("bridgeChip");
+  if (bp && bp.mode) {
+    const st = bp.state;
+    chip.style.display = "";
+    chip.innerHTML = st
+      ? `桥接 <b>${esc(st.step)}</b>${st.error ? " · " + esc(st.error) : ""}`
+      : "桥接 <b>等待</b>";
+    chip.title = bp.socket || "";
+  } else {
+    chip.style.display = "none";
+  }
 
   const cards = [
     ["在线 agent", d.agents.filter((a) => a.status !== "offline").length + " / " + d.agents.length],
