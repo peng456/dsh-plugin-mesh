@@ -58,12 +58,14 @@ async function quitDsh() {
 function openDsh() {
   try { execFileSync("/usr/bin/open", ["-a", APP]); } catch (e) { log("open 失败：" + e.message); }
 }
+const BRIDGE_FILE = join(PROFILE_DIR, "mesh", "bridge.json");
 function enableEnv() {
-  // 实测 profile 的 `- id: mesh` 配置覆盖没生效；改用宿主环境变量，
-  // 插件在 applyUnsafe 里读 MESH_BRIDGE_SOCKET（优先于 config）。
-  execFileSync("/bin/launchctl", ["setenv", "MESH_BRIDGE_SOCKET", SOCK]);
+  // profile patch 的 config 覆盖与 launchctl 环境变量都实测不可靠；
+  // 用 profile 目录里的 bridge.json —— 插件启动时直接读它。
+  writeFileSync(BRIDGE_FILE, JSON.stringify({ socket: SOCK, at: Date.now() }, null, 2));
 }
 function restorePatch() {
+  try { rmSync(BRIDGE_FILE, { force: true }); } catch {}
   try { execFileSync("/bin/launchctl", ["unsetenv", "MESH_BRIDGE_SOCKET"]); } catch {}
 }
 function stopDaemon() {
