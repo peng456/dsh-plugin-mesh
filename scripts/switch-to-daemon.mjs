@@ -136,6 +136,10 @@ try {
   }
   if (!woke) await rollback("任务没有唤醒 DSH 会话（桥没接上）");
   log("验证通过：任务已唤醒 DSH 会话");
+  try {
+    const lines = readFileSync(join(PROFILE_DIR, "mesh", "host.log"), "utf8").split("\n").filter((l) => /桥接|bridge|监听/.test(l));
+    log("插件关键日志：\n" + lines.slice(-20).join("\n"));
+  } catch { /* 没有就算了 */ }
   writeFileSync(RESULT, "OK\n");
   process.exit(0);
 } catch (err) {
