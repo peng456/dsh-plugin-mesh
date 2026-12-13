@@ -30,8 +30,8 @@ const log = (m) => appendFileSync(LOG, `${new Date().toISOString()} ${m}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let daemon = null;
 
-async function health(expectApp) {
-  for (let i = 0; i < 60; i += 1) {
+async function health(expectApp, tries = 60) {
+  for (let i = 0; i < tries; i += 1) {
     try {
       const j = await (await fetch("http://127.0.0.1:45917/mesh/v1/health", { signal: AbortSignal.timeout(1200) })).json();
       if (!expectApp || j.app === expectApp) return j;
@@ -77,8 +77,8 @@ async function rollback(reason) {
   try {
     const hostLog = join(PROFILE_DIR, "mesh", "host.log");
     if (existsSync(hostLog)) {
-      const tail = readFileSync(hostLog, "utf8").split("\n").slice(-40).join("\n");
-      log("插件 host.log 末尾：\n" + tail);
+      const lines = readFileSync(hostLog, "utf8").split("\n").filter((l) => /桥接|bridge|监听|初始化|已启动/.test(l));
+      log("插件关键日志：\n" + lines.slice(-30).join("\n"));
     }
   } catch { /* 读不到就算了 */ }
   stopDaemon();
@@ -112,7 +112,7 @@ try {
   if (!up) await rollback("DSH 打开后 45917 不可用");
   // 等桥注册 dsh:default（最多 20s）
   let bridged = false;
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 120; i += 1) {
     const j = await health("dsh-mesh-daemon");
     if (j && (j.agents || []).some((a) => a.agentId === "dsh:default")) { bridged = true; break; }
     await sleep(500);
