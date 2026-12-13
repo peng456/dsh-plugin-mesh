@@ -74,7 +74,7 @@
     <h2>发消息</h2>
     <div class="composer">
       <select id="peer" title="发给哪台机器 / 本机"></select>
-      <input id="agent" placeholder="agent（可空）">
+      <select id="agent" title="交给哪个 agent（默认 = 对端自己决定）"></select>
       <textarea id="task" placeholder="任务内容…（Ctrl/⌘+Enter 发送）"></textarea>
       <button class="primary" id="send">发送</button>
     </div>
@@ -161,6 +161,7 @@ function render(d) {
   for (const p of d.peers) opts.push('<option value="' + esc(p.machine) + '">' + esc(p.machine) + (p.online ? "" : "（离线）") + "</option>");
   sel.innerHTML = opts.join("");
   if (keep) sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "local";
+  updateAgentOptions();
 
   let qh = '<div class="box"><strong>等待回执</strong> <span class="tag ' + (d.queue?.awaiting ? "warn" : "dim") + '">' + (d.queue?.awaiting || 0) + " 条</span></div>";
   qh += tbl(
@@ -198,6 +199,25 @@ function render(d) {
   );
 }
 
+function agentChoices() {
+  const peer = $("peer").value;
+  if (peer === "local") {
+    return (DATA?.agents || []).map((a) => ({ id: a.agentId, label: (a.label || a.agentId) + (a.status === "offline" ? "（离线）" : "") }));
+  }
+  const p = (DATA?.peers || []).find((x) => x.machine === peer);
+  const list = p?.agents || [];
+  return list.map((id) => ({ id: String(id), label: String(id) }));
+}
+
+function updateAgentOptions() {
+  const sel = $("agent");
+  const keep = sel.value;
+  const opts = ['<option value="">默认（对端决定）</option>'];
+  for (const a of agentChoices()) opts.push('<option value="' + esc(a.id) + '">' + esc(a.label) + "</option>");
+  sel.innerHTML = opts.join("");
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "";
+}
+
 function rtag(ok) { return ok ? "可连" : "不可连"; }
 function tag(ok) { return ok ? "在线" : "离线"; }
 
@@ -216,6 +236,7 @@ async function tick() {
 
 $("refresh").onclick = tick;
 $("filter").oninput = () => { if (DATA) render(DATA); };
+$("peer").onchange = () => updateAgentOptions();
 $("auto").onchange = () => setIntervalSwitch();
 
 let timer = null;
