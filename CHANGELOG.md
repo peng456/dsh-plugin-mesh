@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.88
+
+- 桥接模式下状态页由 daemon 提供：`/ui/data` 现在透出 `bridge`（读
+  `mesh/bridge-state.json`），页面顶栏能看到「桥接 registered / register-failed / 当前步骤」
+- `buildUiData` 支持 `bridge` 透传（有自测）
+
 ## 0.5.87
 
 - **桥接模式端到端打通**：插件退化为唤醒桥，daemon 独占 45917；`dsh:default` 与
