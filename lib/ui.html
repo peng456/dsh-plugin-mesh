@@ -2,142 +2,275 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Mesh 状态</title>
+<title>Mesh</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --bg:#0d1117; --panel:#161b22; --line:#21262d; --line2:#30363d; --fg:#e6edf3; --muted:#8b949e; --ok:#3fb950; --bad:#f85149; --warn:#d29922; --accent:#58a6ff; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #0d1117; color: #e6edf3; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
-  header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid #21262d; position: sticky; top: 0; background: #0d1117f2; backdrop-filter: blur(6px); z-index: 2; }
-  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
-  header .meta { color: #8b949e; font-size: 12px; }
-  header button { margin-left: auto; background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
-  header button:hover { background: #30363d; }
-  main { padding: 16px 20px 48px; display: flex; flex-direction: column; gap: 22px; }
-  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8b949e; margin: 0 0 8px; font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #161b22; vertical-align: top; }
-  th { color: #8b949e; font-weight: 500; white-space: nowrap; }
-  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
-  tbody tr:hover { background: #161b22; }
-  .tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; border: 1px solid #30363d; }
-  .ok { color: #3fb950; border-color: #238636; }
-  .bad { color: #f85149; border-color: #da3633; }
-  .warn { color: #d29922; border-color: #9e6a03; }
-  .idle { color: #8b949e; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-  .card { background: #161b22; border: 1px solid #21262d; border-radius: 8px; padding: 10px 12px; }
-  .card .k { color: #8b949e; font-size: 11px; }
-  .card .v { font-size: 16px; margin-top: 2px; word-break: break-all; }
-  .empty { color: #6e7681; padding: 6px 8px; }
-  .box { margin-bottom: 10px; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:#0d1117f2; backdrop-filter:blur(6px); z-index:5; flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0 6px 0 0; font-weight:600; }
+  .chip { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--line2); border-radius:999px; padding:2px 10px; color:var(--muted); font-size:12px; }
+  .chip b { color:var(--fg); font-weight:600; }
+  .spacer { flex:1; }
+  button { background:var(--panel); color:var(--fg); border:1px solid var(--line2); border-radius:6px; padding:5px 12px; cursor:pointer; font-size:12px; }
+  button:hover { background:var(--line2); }
+  button:disabled { opacity:.5; cursor:progress; }
+  button.primary { background:#1f6feb; border-color:#1f6feb; }
+  button.primary:hover { background:#388bfd; }
+  button.danger { color:var(--bad); }
+  main { padding:16px 20px 60px; display:flex; flex-direction:column; gap:16px; max-width:1280px; margin:0 auto; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px; font-weight:600; display:flex; gap:8px; align-items:center; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  tbody tr:hover { background:#1b2029; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; white-space:nowrap; }
+  .muted { color:var(--muted); }
+  .tag { display:inline-block; padding:1px 7px; border-radius:999px; font-size:11px; border:1px solid var(--line2); white-space:nowrap; }
+  .ok { color:var(--ok); border-color:#238636; }
+  .bad { color:var(--bad); border-color:#da3633; }
+  .warn { color:var(--warn); border-color:#9e6a03; }
+  .dim { color:var(--muted); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .card { background:#0f141b; border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .card .k { color:var(--muted); font-size:11px; }
+  .card .v { font-size:18px; margin-top:2px; word-break:break-all; }
+  .composer { display:grid; grid-template-columns:180px 160px 1fr auto; gap:8px; align-items:start; }
+  .composer textarea { min-height:64px; resize:vertical; }
+  input,select,textarea { width:100%; background:#0f141b; color:var(--fg); border:1px solid var(--line2); border-radius:6px; padding:6px 8px; font:inherit; }
+  input:focus,select:focus,textarea:focus { outline:1px solid var(--accent); }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+  .result { margin-top:8px; font-size:12px; }
+  .empty { color:#6e7681; padding:6px 0; }
+  .box { margin-bottom:10px; }
+  .box:last-child { margin-bottom:0; }
+  .inline { display:inline-flex; gap:6px; align-items:center; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:980px) { .cols { grid-template-columns:1fr; } .composer { grid-template-columns:1fr; } }
+  .filter { width:auto; margin-left:auto; font-size:12px; padding:3px 8px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Mesh 状态</h1>
-  <span class="meta" id="meta">加载中…</span>
+  <h1>Mesh</h1>
+  <span class="chip">v<b id="ver">-</b></span>
+  <span class="chip">节点 <b id="nodeId" class="mono">-</b></span>
+  <span class="chip"><b id="machine">-</b></span>
+  <span class="chip">对端 <b id="peerCount">0</b></span>
+  <span class="spacer"></span>
+  <label class="chip"><input type="checkbox" id="auto" checked style="width:auto"> 自动刷新</label>
   <button id="refresh">刷新</button>
 </header>
 <main>
-  <section><h2>概览</h2><div class="cards" id="cards"></div></section>
-  <section><h2>本机 agent</h2><div id="agentsBox"></div></section>
-  <section><h2>MCP daemon（CC 接入层）</h2><div id="daemonBox"></div></section>
-  <section><h2>队列中的消息</h2><div id="queueBox"></div></section>
-  <section><h2>对端</h2><div id="peersBox"></div></section>
-  <section><h2>最近的入站</h2><div id="inBox"></div></section>
-  <section><h2>最近的出站</h2><div id="outBox"></div></section>
+  <section>
+    <h2>概览</h2>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section>
+    <h2>发消息</h2>
+    <div class="composer">
+      <select id="peer" title="发给哪台机器 / 本机"></select>
+      <input id="agent" placeholder="agent（可空）">
+      <textarea id="task" placeholder="任务内容…（Ctrl/⌘+Enter 发送）"></textarea>
+      <button class="primary" id="send">发送</button>
+    </div>
+    <div class="hint">发给本机 agent 会进它的收件箱/会话，回执会按会话路由；发给远端机器会等对端处理，回执回到 DSH 会话。</div>
+    <div class="result" id="sendResult"></div>
+  </section>
+
+  <section>
+    <h2>队列中的消息 <span class="tag dim" id="queueCount">0</span></h2>
+    <div id="queueBox"></div>
+  </section>
+
+  <section>
+    <h2>MCP daemon（CC 接入层）</h2>
+    <div id="daemonBox"></div>
+  </section>
+
+  <section>
+    <h2>对端</h2>
+    <div id="peersBox"></div>
+  </section>
+
+  <section>
+    <h2>最近消息 <input class="filter" id="filter" placeholder="过滤…"></h2>
+    <div class="cols">
+      <div><div class="muted" style="margin-bottom:6px">入站</div><div id="inBox"></div></div>
+      <div><div class="muted" style="margin-bottom:6px">出站</div><div id="outBox"></div></div>
+    </div>
+  </section>
 </main>
 <script>
-  const $ = (id) => document.getElementById(id);
-  const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
-  const cls = (s) => {
-    s = String(s || "");
-    if (/^(200|ok|injected|delivered|dispatched|accepted)/.test(s)) return "ok";
-    if (/fail|error|reject|timeout/.test(s)) return "bad";
-    if (/queued|pending|wait|offline/.test(s)) return "warn";
-    return "idle";
-  };
-  function tbl(cols, rows) {
-    if (!rows || !rows.length) return `<div class="empty">（空）</div>`;
-    let h = "<table><thead><tr>";
-    for (const c of cols) h += `<th>${esc(c[1])}</th>`;
-    h += "</tr></thead><tbody>";
-    for (const r of rows) {
-      h += "<tr>";
-      for (const c of cols) {
-        const v = r[c[0]];
-        const cell = c[0] === "status"
-          ? `<span class="tag ${cls(v)}">${esc(v || "-")}</span>`
-          : esc(v);
-        h += `<td${c[2] ? ` class="${c[2]}"` : ""}>${cell}</td>`;
-      }
-      h += "</tr>";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
+const cls = (s) => { s = String(s || ""); if (/^(200|ok|injected|delivered|dispatched|accepted)/.test(s)) return "ok"; if (/fail|error|reject|timeout|offline/i.test(s)) return "bad"; if (/queued|pending|wait|closed/i.test(s)) return "warn"; return "dim"; };
+const ago = (s) => { const t = Date.parse(s); if (!t) return "-"; const d = Math.max(0, (Date.now() - t) / 1000); return d < 60 ? Math.round(d) + "s" : d < 3600 ? Math.round(d / 60) + "m" : Math.round(d / 3600) + "h"; };
+const agoMs = (ms) => { const d = Math.max(0, (Date.now() - Number(ms || 0)) / 1000); return Number.isFinite(d) ? (d < 60 ? Math.round(d) + "s" : d < 3600 ? Math.round(d / 60) + "m" : Math.round(d / 3600) + "h") : "-"; };
+
+let DATA = null;
+let busy = false;
+
+function api(path, body) {
+  return fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-mesh-ui": "1" }, body: JSON.stringify(body || {}) })
+    .then((r) => r.json().catch(() => ({ ok: false, error: "HTTP " + r.status })));
+}
+
+function tbl(cols, rows) {
+  if (!rows || !rows.length) return '<div class="empty">（空）</div>';
+  let h = "<table><thead><tr>" + cols.map((c) => "<th>" + esc(c[1]) + "</th>").join("") + "</tr></thead><tbody>";
+  for (const r of rows) {
+    h += "<tr>";
+    for (const c of cols) {
+      const v = r[c[0]];
+      const cell = c[3] ? c[3](r, v) : c[0] === "status" ? '<span class="tag ' + cls(v) + '">' + esc(v || "-") + "</span>" : esc(v);
+      h += '<td' + (c[2] ? ' class="' + c[2] + '"' : "") + ">" + cell + "</td>";
     }
-    return h + "</tbody></table>";
+    h += "</tr>";
   }
-  function agoText(ms) {
-    const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
-    return sec < 60 ? sec + "s" : sec < 3600 ? Math.round(sec / 60) + "m" : Math.round(sec / 3600) + "h";
-  }
-  function render(d) {
-    $("meta").textContent = `${d.self.machine} · v${d.self.version} · ${d.self.host}:${d.self.port} · ${new Date(d.at).toLocaleTimeString()}`;
-    const totalPending = d.pending.reduce((n, b) => n + b.count, 0);
-    const queueTotal = (d.queue?.pending || 0) + (d.queue?.awaiting || 0);
-    const cards = [
-      ["节点", d.self.nodeId || "-"],
-      ["机器", d.self.machine || "-"],
-      ["版本", d.self.version || "-"],
-      ["在线 agent", `${d.agents.filter((a) => a.status !== "offline").length} / ${d.agents.length}`],
-      ["队列中", String(queueTotal)],
-      ["对端在线", `${d.peers.filter((p) => p.online).length} / ${d.peers.length}`],
-    ];
-    $("cards").innerHTML = cards.map(([k, v]) => `<div class="card"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("");
-    $("agentsBox").innerHTML = tbl([["agentId", "agent", "mono"], ["label", "名字"], ["kind", "类型"], ["tier", "档位"], ["status", "状态"]], d.agents);
-    let ph = "";
-    for (const b of d.pending) {
-      ph += `<div class="box"><strong>${esc(b.agentId)}</strong> <span class="tag ${b.count ? "warn" : "idle"}">${b.count} 条</span>`;
-      if (b.items.length) ph += tbl([["id", "id", "mono"], ["answers", "answers", "mono"], ["at", "时间", "mono"], ["task", "内容"]], b.items);
-      ph += "</div>";
-    }
-    const ago = (s) => {
-      const t = Date.parse(s);
-      if (!t) return "-";
-      const sec = Math.max(0, (Date.now() - t) / 1000);
-      return sec < 60 ? Math.round(sec) + "s" : sec < 3600 ? Math.round(sec / 60) + "m" : Math.round(sec / 3600) + "h";
-    };
-    let qh = `<div class="box"><strong>等待回执</strong> <span class="tag ${d.queue?.awaiting ? "warn" : "idle"}">${d.queue?.awaiting || 0} 条</span></div>`;
-    qh += tbl([["id", "id", "mono"], ["toMachine", "目标机器"], ["toAgent", "交给"], ["ageSec", "已等", "mono"], ["task", "内容"]],
-      (d.awaiting || []).map((t) => ({ ...t, ageSec: ago(t.at) })));
-    qh += `<div class="box"><strong>待拉取（收件箱）</strong> <span class="tag ${d.queue?.pending ? "warn" : "idle"}">${d.queue?.pending || 0} 条</span></div>`;
-    qh += ph || `<div class="empty">（空）</div>`;
-    $("queueBox").innerHTML = qh;
-    $("daemonBox").innerHTML = tbl(
-      [["identity", "身份"], ["reachable", "可连"], ["pid", "pid"], ["sessions", "会话"], ["requests", "请求"], ["lastActivity", "最近活动"], ["startedAt", "运行时长"]],
-      (d.daemons || []).map((x) => ({
-        ...x,
-        reachable: x.reachable ? "可连" : "不可连",
-        lastActivity: x.lastActivity ? agoText(Number(x.lastActivity)) + "前" : "-",
-        startedAt: x.startedAt ? agoText(Number(x.startedAt)) : "-",
-      })),
+  return h + "</tbody></table>";
+}
+
+function render(d) {
+  DATA = d;
+  $("ver").textContent = d.self.version || "-";
+  $("nodeId").textContent = (d.self.nodeId || "").slice(0, 12) || "-";
+  $("machine").textContent = d.self.machine || "-";
+  $("peerCount").textContent = String(d.peers.length);
+
+  const totalPending = d.pending.reduce((n, b) => n + b.count, 0);
+  const queueTotal = totalPending + (d.queue?.awaiting || 0);
+  $("queueCount").textContent = String(queueTotal);
+  const cards = [
+    ["在线 agent", d.agents.filter((a) => a.status !== "offline").length + " / " + d.agents.length],
+    ["队列中", String(queueTotal)],
+    ["待拉取", String(totalPending)],
+    ["等待回执", String(d.queue?.awaiting || 0)],
+    ["对端在线", d.peers.filter((p) => p.online).length + " / " + d.peers.length],
+  ];
+  $("cards").innerHTML = cards.map(([k, v]) => '<div class="card"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + "</div></div>").join("");
+
+  // 发消息目标：本机 + 每台对端
+  const sel = $("peer");
+  const keep = sel.value;
+  const opts = ['<option value="local">本机（' + esc(d.self.machine || "local") + "）</option>"];
+  for (const p of d.peers) opts.push('<option value="' + esc(p.machine) + '">' + esc(p.machine) + (p.online ? "" : "（离线）") + "</option>");
+  sel.innerHTML = opts.join("");
+  if (keep) sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "local";
+
+  let qh = '<div class="box"><strong>等待回执</strong> <span class="tag ' + (d.queue?.awaiting ? "warn" : "dim") + '">' + (d.queue?.awaiting || 0) + " 条</span></div>";
+  qh += tbl(
+    [["id", "id", "mono"], ["toMachine", "目标"], ["toAgent", "交给"], ["age", "已等", "mono"], ["task", "内容"]],
+    (d.awaiting || []).map((t) => ({ ...t, age: ago(t.at) })),
+  );
+  for (const b of d.pending) {
+    qh += '<div class="box"><strong>' + esc(b.agentId) + '</strong> <span class="tag ' + (b.count ? "warn" : "dim") + '">' + b.count + " 条</span></div>";
+    qh += tbl(
+      [["id", "id", "mono"], ["answers", "answers", "mono"], ["at", "时间", "mono"], ["task", "内容"], ["op", "", "", (r) => '<button class="danger" data-ack="' + esc(b.agentId) + "|" + esc(r.id) + '">认领</button>']],
+      b.items,
     );
-    $("peersBox").innerHTML = tbl([["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"]],
-      d.peers.map((p) => ({ ...p, online: p.online ? "在线" : "离线", agents: p.agents.join(", ") || "-" })));
-    $("inBox").innerHTML = tbl([["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["answers", "回执给", "mono"], ["at", "时间", "mono"], ["task", "内容"]], d.inbound);
-    $("outBox").innerHTML = tbl([["id", "id", "mono"], ["toMachine", "目标机器"], ["toAgent", "交给"], ["status", "状态"], ["answers", "回执给", "mono"], ["at", "时间", "mono"], ["task", "内容"]], d.outbound);
   }
-  async function tick() {
-    try {
-      const r = await fetch("/mesh/v1/ui/data", { cache: "no-store" });
-      if (!r.ok) { $("meta").textContent = `读取失败：HTTP ${r.status}`; return; }
-      render(await r.json());
-    } catch (e) {
-      $("meta").textContent = "读取失败：" + e.message;
+  $("queueBox").innerHTML = qh;
+
+  $("daemonBox").innerHTML = tbl(
+    [["identity", "身份"], ["reachable", "可连"], ["pid", "pid", "mono"], ["sessions", "会话"], ["requests", "请求"], ["lastActivity", "最近活动"], ["startedAt", "运行"], ["op", "", "", (r) => '<button data-daemon="' + esc(r.identity) + '" class="' + (r.reachable ? "danger" : "") + '">' + (r.reachable ? "停止" : "启动") + "</button>"]],
+    (d.daemons || []).map((x) => ({ ...x, reachable: rtag(x.reachable), lastActivity: x.lastActivity ? agoMs(x.lastActivity) + "前" : "-", startedAt: x.startedAt ? agoMs(x.startedAt) : "-" })),
+  );
+
+  $("peersBox").innerHTML = tbl(
+    [["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"]],
+    d.peers.map((p) => ({ ...p, online: tag(p.online), agents: (p.agents || []).join(", ") || "-" })),
+  );
+
+  const f = $("filter").value.trim().toLowerCase();
+  const pass = (t) => !f || [t.id, t.from, t.fromMachine, t.toAgent, t.toMachine, t.task, t.status].join(" ").toLowerCase().includes(f);
+  $("inBox").innerHTML = tbl(
+    [["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["at", "时间", "mono"], ["task", "内容"]],
+    d.inbound.filter(pass),
+  );
+  $("outBox").innerHTML = tbl(
+    [["id", "id", "mono"], ["toMachine", "目标"], ["answers", "回执给", "mono"], ["status", "状态"], ["at", "时间", "mono"], ["task", "内容"]],
+    d.outbound.filter(pass),
+  );
+}
+
+function rtag(ok) { return ok ? "可连" : "不可连"; }
+function tag(ok) { return ok ? "在线" : "离线"; }
+
+async function tick() {
+  busy = true;
+  try {
+    const r = await fetch("/mesh/v1/ui/data", { cache: "no-store" });
+    if (!r.ok) { throw new Error("HTTP " + r.status); }
+    render(await r.json());
+  } catch (e) {
+    $("sendResult").innerHTML = '<span class="tag bad">读取失败</span> ' + esc(e.message);
+  } finally {
+    busy = false;
+  }
+}
+
+$("refresh").onclick = tick;
+$("filter").oninput = () => { if (DATA) render(DATA); };
+$("auto").onchange = () => setIntervalSwitch();
+
+let timer = null;
+function setIntervalSwitch() {
+  if (timer) { clearInterval(timer); timer = null; }
+  if ($("auto").checked) timer = setInterval(() => { if (!busy && document.activeElement !== $("task")) tick(); }, 2000);
+}
+setIntervalSwitch();
+
+$("send").onclick = async () => {
+  const peer = $("peer").value;
+  const task = $("task").value.trim();
+  if (!task) { $("sendResult").innerHTML = '<span class="tag warn">先写任务内容</span>'; return; }
+  $("send").disabled = true;
+  $("sendResult").innerHTML = '<span class="muted">发送中…</span>';
+  try {
+    const r = await api("/mesh/v1/ui/send", { peer, agent: $("agent").value.trim(), task });
+    if (r.ok) {
+      $("sendResult").innerHTML = '<span class="tag ok">已派发</span> <span class="mono">' + esc(r.id) + "</span>" + (r.local ? ' <span class="muted">（本机）</span>' : "");
+      $("task").value = "";
+      tick();
+    } else {
+      $("sendResult").innerHTML = '<span class="tag bad">失败</span> ' + esc(r.error || "");
     }
+  } finally {
+    $("send").disabled = false;
   }
-  $("refresh").onclick = tick;
-  tick();
-  setInterval(tick, 2000);
+};
+
+$("task").onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") $("send").click(); };
+
+document.addEventListener("click", async (e) => {
+  const ack = e.target.closest("[data-ack]");
+  if (ack) {
+    const [agent, id] = ack.getAttribute("data-ack").split("|");
+    ack.disabled = true;
+    const r = await api("/mesh/v1/ui/ack", { agent, ids: [id] });
+    if (!r.ok) ack.disabled = false;
+    tick();
+    return;
+  }
+  const d = e.target.closest("[data-daemon]");
+  if (d) {
+    const identity = d.getAttribute("data-daemon");
+    const row = (DATA?.daemons || []).find((x) => x.identity === identity);
+    const action = row && row.reachable ? "stop" : "start";
+    d.disabled = true;
+    const r = await api("/mesh/v1/ui/daemon", { action, identity });
+    d.disabled = false;
+    if (!r.ok) $("sendResult").innerHTML = '<span class="tag bad">daemon ' + action + " 失败</span> " + esc(r.error || r.out || "");
+    tick();
+  }
+});
+
+tick();
 </script>
 </body>
 </html>
