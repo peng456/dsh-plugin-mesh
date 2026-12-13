@@ -113,9 +113,10 @@
     qh += ph || `<div class="empty">（空）</div>`;
     $("queueBox").innerHTML = qh;
     $("daemonBox").innerHTML = tbl(
-      [["identity", "身份"], ["pid", "pid"], ["sessions", "会话"], ["requests", "请求"], ["lastActivity", "最近活动"], ["startedAt", "运行时长"]],
+      [["identity", "身份"], ["reachable", "可连"], ["pid", "pid"], ["sessions", "会话"], ["requests", "请求"], ["lastActivity", "最近活动"], ["startedAt", "运行时长"]],
       (d.daemons || []).map((x) => ({
         ...x,
+        reachable: x.reachable ? "可连" : "不可连",
         lastActivity: x.lastActivity ? agoText(Number(x.lastActivity)) + "前" : "-",
         startedAt: x.startedAt ? agoText(Number(x.startedAt)) : "-",
       })),
