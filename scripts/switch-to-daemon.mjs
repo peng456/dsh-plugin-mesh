@@ -58,26 +58,13 @@ async function quitDsh() {
 function openDsh() {
   try { execFileSync("/usr/bin/open", ["-a", APP]); } catch (e) { log("open 失败：" + e.message); }
 }
-function patchWithBridge() {
-  copyFileSync(PATCH, PATCH_BAK);
-  const extra = `\n- id: mesh\n  name: dsh-plugin-mesh\n  config:\n    bridgeSocket: ${SOCK}\n`;
-  // mesh 若已存在（重复安装过），先移除旧条目，避免两条冲突
-  let text = readFileSync(PATCH, "utf8");
-  const lines = text.split("\n");
-  const out = [];
-  let skipping = false;
-  for (const line of lines) {
-    if (/^- id: mesh\s*$/.test(line)) { skipping = true; continue; }
-    if (skipping && /^- /.test(line)) skipping = false;
-    if (!skipping) out.push(line);
-  }
-  writeFileSync(PATCH, out.join("\n").replace(/\n+$/, "\n") + extra);
+function enableEnv() {
+  // 实测 profile 的 `- id: mesh` 配置覆盖没生效；改用宿主环境变量，
+  // 插件在 applyUnsafe 里读 MESH_BRIDGE_SOCKET（优先于 config）。
+  execFileSync("/bin/launchctl", ["setenv", "MESH_BRIDGE_SOCKET", SOCK]);
 }
 function restorePatch() {
-  if (existsSync(PATCH_BAK)) {
-    copyFileSync(PATCH_BAK, PATCH);
-    rmSync(PATCH_BAK, { force: true });
-  }
+  try { execFileSync("/bin/launchctl", ["unsetenv", "MESH_BRIDGE_SOCKET"]); } catch {}
 }
 function stopDaemon() {
   try { daemon?.kill("SIGTERM"); } catch {}
@@ -103,9 +90,9 @@ try {
   mkdirSync(join(PROFILE_DIR, "mesh"), { recursive: true });
   log("开始切换");
   // 先等 15s：让发起它的会话把回复送达，再退 DSH（否则回复会随宿主一起消失）。
-  await sleep(15000);
-  patchWithBridge();
-  log("已写入 bridgeSocket=" + SOCK);
+  await sleep(20000);
+  enableEnv();
+  log("已设置 MESH_BRIDGE_SOCKET=" + SOCK);
   await quitDsh();
   log("DSH 已退出");
   rmSync(SOCK, { force: true });
