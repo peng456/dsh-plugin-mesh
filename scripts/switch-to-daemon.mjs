@@ -85,6 +85,13 @@ function stopDaemon() {
 }
 async function rollback(reason) {
   log("回滚：" + reason);
+  try {
+    const hostLog = join(PROFILE_DIR, "mesh", "host.log");
+    if (existsSync(hostLog)) {
+      const tail = readFileSync(hostLog, "utf8").split("\n").slice(-40).join("\n");
+      log("插件 host.log 末尾：\n" + tail);
+    }
+  } catch { /* 读不到就算了 */ }
   stopDaemon();
   restorePatch();
   if (!dshRunning()) openDsh();
@@ -95,6 +102,8 @@ async function rollback(reason) {
 try {
   mkdirSync(join(PROFILE_DIR, "mesh"), { recursive: true });
   log("开始切换");
+  // 先等 15s：让发起它的会话把回复送达，再退 DSH（否则回复会随宿主一起消失）。
+  await sleep(15000);
   patchWithBridge();
   log("已写入 bridgeSocket=" + SOCK);
   await quitDsh();
