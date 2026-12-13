@@ -56,8 +56,21 @@ health/peers 形状、远端 501）。
 - `lib/node/bridge.mjs`：DSH 侧的桥传输 —— 连 daemon 的 UDS、注册 agent、
   claim 任务、回调 `onTask`、用 `answers` 回执；**不 import 宿主**，可独立测；
 - 实测：A 派任务 → B 上的 bridge 认领 → 回调回执 → A 的发起 agent 收到（10 条自测）；
-- 还差：在 index.js 里接 `ctx.agents`（resume/followup）与配置开关
-  `MESH_BRIDGE_SOCKET`；没 DSH 在跑时队列留在 daemon（已具备）。
+- [x] 插件侧接入：`lib/node/remote-node.mjs` 把 daemon 伪装成 nodeRuntime；
+      `index.js` 在 `bridgeSocket` 非空时**不自建节点**，改为：
+      · nodeRuntime = createRemoteNode(daemon socket)
+      · startBridge({ agentId:"dsh:default" }) → 任务到达调 deliverToLocalDsh
+        （走现有「live 注入 → resume → 新建」逻辑），回执由 agent 用 mesh_run
+      · 开关：插件配置 `bridgeSocket`，或环境变量 `MESH_BRIDGE_SOCKET`
+      · 留空 = 现行为（自建节点），可随时回滚
+
+启用步骤（灰度）：
+
+1. `node .../daemon-node.mjs --profile desktop --announce`
+2. 在 profile 的 `cordis.patch.yml` 里给 mesh 的 config 加
+   `bridgeSocket: /Users/…/.dsh/profiles/desktop/mesh/node-<id>-daemon.sock`
+   （注意：patch 的 `config:` 是整体替换，其它键要原样保留）
+3. 重启 DSH；日志里应出现「桥接模式」与 `[bridge] 已注册`
 
 ### Phase 4 —— 切换
 
