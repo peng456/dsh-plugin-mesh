@@ -206,10 +206,7 @@ function targetOptions(d) {
   for (const a of d.agents || []) {
     out.push({ value: "local|" + a.agentId, label: "本机 · " + (a.label || a.agentId) + (a.status === "offline" ? "（离线）" : "") });
   }
-  for (const p of d.peers || []) {
-    out.push({ value: p.machine + "|", label: p.machine + " · 默认" + (p.online ? "" : "（离线）") });
-    for (const id of p.agents || []) out.push({ value: p.machine + "|" + id, label: p.machine + " · " + id });
-  }
+  // 远端派发需要配对码/会话绑定，这版状态页只做本机投递（远端请用 Mesh 面板）。
   return out;
 }
 
