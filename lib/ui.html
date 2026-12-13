@@ -61,6 +61,21 @@
   #modal dd { margin:0; word-break:break-all; }
   #modal pre { background:#0f141b; border:1px solid var(--line); border-radius:8px; padding:10px; white-space:pre-wrap; word-break:break-word; margin:0; }
   #modal .close { position:sticky; top:0; float:right; }
+  /* 消息流转脉络：纯 HTML/CSS 画，不引外部资源（离线可用） */
+  .flow { margin:6px 0 16px; }
+  .flow .step { display:grid; grid-template-columns:26px 1fr; gap:10px; }
+  .flow .rail { position:relative; display:flex; justify-content:center; }
+  .flow .dot { width:11px; height:11px; border-radius:50%; background:var(--accent,#4da3ff); margin-top:7px; box-shadow:0 0 0 3px #4da3ff22; }
+  .flow .dot.wait { background:#6b7787; box-shadow:0 0 0 3px #6b778722; }
+  .flow .dot.ok { background:#4ecb8d; box-shadow:0 0 0 3px #4ecb8d22; }
+  .flow .dot.err { background:#ff6b6b; box-shadow:0 0 0 3px #ff6b6b22; }
+  .flow .rail::after { content:""; position:absolute; top:20px; bottom:-2px; width:2px; background:var(--line2,#2a3441); }
+  .flow .step:last-child .rail::after { display:none; }
+  .flow .body { padding:0 0 14px; }
+  .flow .who { font-weight:600; }
+  .flow .meta { color:var(--muted); font-size:12px; margin-top:2px; }
+  .flow .taskline { margin-top:6px; background:#0f141b; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:12px; white-space:pre-wrap; word-break:break-word; max-height:120px; overflow:auto; }
+  .flow .badge { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line2); color:var(--muted); margin-left:6px; }
 </style>
 </head>
 <body>
@@ -187,6 +202,43 @@ function applyView(d) {
 
 const agentName = (m, a) => [m, a].filter(Boolean).join(" / ") || "-";
 
+const badgeCls = (status) => (/^2\d\d$/.test(String(status)) ? "ok" : String(status).match(/^\d+$/) ? "err" : "wait");
+const delta = (a, b) => {
+  const x = Date.parse(a), y = Date.parse(b);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || y < x) return "";
+  const ms = y - x;
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
+};
+
+/** 把一条消息的流转画成"节点 + 连线"的时间线。 */
+function renderFlow(rec, dir, peerRec) {
+  const steps = [];
+  const at = (v) => (v ? " · " + fmtTime(v) : "");
+  const statusBadge = (v) => (v ? `<span class="badge">${esc(v)}</span>` : "");
+  if (dir === "out") {
+    steps.push({ dot: "ok", who: `本机 · ${agentOf(rec.fromAgent)}`, meta: `发起（${esc(rec.fromMachine || "本机")}）${at(rec.at)}`, task: rec.task });
+    steps.push({ dot: "ok", who: `${esc(rec.toMachine || "对端")} · ${esc(rec.toAgent || "默认 agent")}`, meta: `送达对端${statusBadge(rec.status)}${rec.route ? " · 路由 " + esc(rec.route) : ""}`, task: "" });
+    if (peerRec) {
+      const d = delta(rec.at, peerRec.at);
+      steps.push({ dot: "ok", who: `${esc(peerRec.fromMachine || rec.toMachine || "对端")} · ${esc(agentOf(peerRec.fromAgent))}`, meta: `回执${statusBadge(peerRec.status)}${d ? " · 用时 " + d : ""}${at(peerRec.at)}`, task: peerRec.task });
+      steps.push({ dot: "ok", who: `回到发起方 · ${agentOf(rec.fromAgent)}`, meta: `按 answers=${esc(peerRec.answers || rec.id)} 投递回原会话`, task: "" });
+    } else {
+      steps.push({ dot: "wait", who: "等待对端回执…", meta: "对端收到后会带着 answers=" + esc(rec.id) + " 回来", task: "" });
+    }
+  } else {
+    steps.push({ dot: "ok", who: `${esc(rec.fromMachine || "对端")} · ${esc(agentOf(rec.fromAgent))}`, meta: `发起${at(rec.at)}`, task: rec.task });
+    steps.push({ dot: "ok", who: `本机 · ${esc(agentOf(rec.toAgent))}`, meta: `接收${statusBadge(rec.status)}${rec.route ? " · 路由 " + esc(rec.route) : ""}`, task: "" });
+    if (peerRec) {
+      const d = delta(rec.at, peerRec.at);
+      steps.push({ dot: "ok", who: `本机回执 · ${agentOf(rec.toAgent)}`, meta: `回给对端${statusBadge(peerRec.status)}${d ? " · 用时 " + d : ""}${at(peerRec.at)}`, task: peerRec.task });
+      steps.push({ dot: "ok", who: `${esc(peerRec.toMachine || rec.fromMachine || "对端")} · ${esc(peerRec.toAgent || "默认 agent")}`, meta: "回执送达", task: "" });
+    } else {
+      steps.push({ dot: "wait", who: "等待本机回执…", meta: "agent 处理完后用 answers=" + esc(rec.id) + " 回执", task: "" });
+    }
+  }
+  return `<div class="flow">` + steps.map((st) => `<div class="step"><div class="rail"><div class="dot ${st.dot}"></div></div><div class="body"><div class="who">${st.who}</div><div class="meta">${st.meta}</div>${st.task ? `<div class="taskline">${esc(st.task)}</div>` : ""}</div></div>`).join("") + `</div>`;
+}
+
 /** 打开一条消息的完整链路：本侧字段 + 对侧（回执/原任务）。 */
 function openDetail(rec, dir) {
   const raw = DATA || {};
@@ -205,12 +257,9 @@ function openDetail(rec, dir) {
     ["路由决策", rec.route || "-"],
   ];
   const kv = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  let html = `<dl>${kv}</dl><div class="muted" style="margin:6px 0">任务正文</div><pre>${esc(rec.task || "（空）")}</pre>`;
+  let html = `<div class="muted" style="margin:0 0 4px">消息流转</div>` + renderFlow(rec, dir, peerRec) + `<dl>${kv}</dl><div class="muted" style="margin:6px 0">任务正文</div><pre>${esc(rec.task || "（空）")}</pre>`;
   if (peerRec) {
-    html += `<div class="muted" style="margin:14px 0 6px">${dir === "out" ? "对端回执" : "它回答的原任务"}（${esc(peerRec.id)}）</div>`
-      + `<dl><dt>来自</dt><dd>${esc(agentName(peerRec.fromMachine || peerRec.from, peerRec.fromAgent))}</dd>`
-      + `<dt>时间（本机）</dt><dd>${esc(fmtTime(peerRec.at))}</dd>`
-      + `<dt>状态</dt><dd>${esc(peerRec.status || "-")}</dd></dl>`
+    html += `<div class="muted" style="margin:12px 0 6px">${dir === "out" ? "对端回执" : "它回答的原任务"}（${esc(peerRec.id)}）</div>`
       + `<pre>${esc(peerRec.task || "（空）")}</pre>`;
   } else {
     html += `<div class="muted" style="margin-top:12px">${dir === "out" ? "还没有对应回执" : "找不到它回答的原任务（可能是历史记录已被截断）"}</div>`;
