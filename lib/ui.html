@@ -253,6 +253,9 @@ function openDetail(rec, dir) {
     ["交给", agentName(rec.toMachine, rec.toAgent)],
     ["状态", rec.status || "-"],
     ["回执给（answers）", rec.answers || "-"],
+    ["thread", rec.thread || "-"],
+    ["来源会话", rec.fromSessionId || rec.session || rec.originSession || "-"],
+    ["目标会话", rec.toSessionId || "-"],
     ["时间（本机）", fmtTime(rec.at)],
     ["时间（UTC）", rec.at || "-"],
     ["路由决策", rec.route || "-"],
@@ -370,7 +373,12 @@ function targetOptions(d) {
   for (const a of d.agents || []) {
     out.push({ value: "local|" + a.agentId, label: "本机 · " + (a.label || a.agentId) + (a.status === "offline" ? "（离线）" : "") });
   }
-  // 远端派发需要配对码/会话绑定，这版状态页只做本机投递（远端请用 Mesh 面板）。
+  // 远端：机器 · agent（离线也列，发送会明确失败而不是假装成功）。
+  for (const p of d.peers || []) {
+    const off = p.online === false ? "（离线）" : "";
+    out.push({ value: p.machine + "|", label: p.machine + " · 默认" + off });
+    for (const id of p.agents || []) out.push({ value: p.machine + "|" + id, label: p.machine + " · " + id + off });
+  }
   return out;
 }
 
