@@ -30,7 +30,7 @@ description: 生成「定时消化 mesh 收件箱」的提示词（粘贴到 Cla
 ## 第 2 段 · dispatch（投递到对应会话）
 
 ```text
-检查 mesh 收件箱：调用 mesh_inbox_peek。逐条处理：
+检查 mesh 收件箱：调用 mesh_inbox_claim（默认租约 5 分钟，认领后别的消费者看不到）。逐条处理：
 - 消息带 toSessionId（CC 会话，形如 local_xxx）：用 ccd_session_mgmt.send_message 原样注入该会话；
   该会话不存在则用 ccd_session__start_session 新建会话，把整条正文（含任务 id 与回执提示）作为首条消息。
 - 消息没有 toSessionId：用 ccd_session__start_session 新建会话处理，正文原样作为首条消息。
