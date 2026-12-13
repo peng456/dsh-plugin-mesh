@@ -48,7 +48,11 @@ health/peers 形状、远端 501）。
       命中即 `discovery.note` —— 组播被挡时的兜底；
 - [x] route-policy 对齐：health/hello 公开、**peers 永远要 token**、task 仅在配对
       打开时要 token（与 `lib/route-policy.js` 同构）；
-- [ ] tsnet 通道还没搬（sidecar 归属待定）；切换前的最后一块。
+- [x] 状态页：daemon 自己提供 `/mesh/v1/ui` 与 `/ui/data`（同一份 ui.html；
+      数据来自 daemon 的 agents/peers/队列 + 最近 200 条入站出站缓冲）
+- [x] tsnet 归属定了：**不搬**。通道配置与 UI 都在插件（`/mesh/api/tsnet/*`），
+      sidecar 转发目标是 `discovery.port` —— 桥接模式下 discovery 由 daemon 快照
+      提供（port=45917），所以 tailnet 流量自然落到 daemon，无需迁移。
 
 自测：`_selftest-daemon-node.mjs` 覆盖「A 经手动对端把任务送到 B 的队列」、
 「配对码错误明确失败（502）」、「开了配对码无 token 入站被 403」。
