@@ -37,7 +37,8 @@ description: 生成「定时消化 mesh 收件箱」的提示词（粘贴到 Cla
 - 投递/新建成功后 mesh_inbox_ack 该 id。
 - 处理会话回信时按会话寻址：mesh_run({peer:"<来源机器>", agent:"<提示里的 agent>", task:"结果",
     from_session:"<本会话 id>", to_session:"<原消息 fromSessionId>"})；要等对方再回就调用
-  mesh_inbox_wait({session_id:"<本会话 id>", timeout_ms:600000})，超时如实说明。
+  mesh_inbox_wait({session_id:"<本会话 id>", timeout_ms:50000})，超时如实说明；
+  要等更久就重复调用（CC 对单次 MCP 调用有硬上限，默认 60s，别一次填 600000）。
 - toSessionId 是 DSH 会话（session-*/mesh-*）时不要用 ccd_session_mgmt 注入；在本会话用 mesh_run(answers=…) 回执。
 没有消息就不要打扰用户。
 ```
