@@ -51,6 +51,16 @@
   .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   @media (max-width:980px) { .cols { grid-template-columns:1fr; } .composer { grid-template-columns:1fr; } }
   .filter { width:auto; margin-left:auto; font-size:12px; padding:3px 8px; }
+  tbody tr { cursor: pointer; }
+  #modal { position:fixed; inset:0; background:#000a; display:none; align-items:center; justify-content:center; z-index:20; }
+  #modal.on { display:flex; }
+  #modal .card { background:var(--panel); border:1px solid var(--line2); border-radius:10px; max-width:820px; width:calc(100% - 48px); max-height:calc(100% - 80px); overflow:auto; padding:18px 20px; }
+  #modal h3 { margin:0 0 10px; font-size:14px; }
+  #modal dl { display:grid; grid-template-columns:120px 1fr; gap:4px 12px; margin:0 0 12px; }
+  #modal dt { color:var(--muted); }
+  #modal dd { margin:0; word-break:break-all; }
+  #modal pre { background:#0f141b; border:1px solid var(--line); border-radius:8px; padding:10px; white-space:pre-wrap; word-break:break-word; margin:0; }
+  #modal .close { position:sticky; top:0; float:right; }
 </style>
 </head>
 <body>
@@ -107,6 +117,7 @@
     </div>
   </section>
 </main>
+<div id="modal"><div class="card"><button class="close" id="modalClose">关闭</button><h3 id="modalTitle">消息详情</h3><div id="modalBody"></div></div></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
@@ -120,6 +131,14 @@ let busy = false;
 function api(path, body) {
   return fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-mesh-ui": "1" }, body: JSON.stringify(body || {}) })
     .then((r) => r.json().catch(() => ({ ok: false, error: "HTTP " + r.status })));
+}
+
+/** 时间一律按本机时区显示（后端存 UTC）—— 之前直接显示 ISO，看着像"时间不对"。 */
+function fmtTime(v) {
+  if (!v) return "-";
+  const t = Date.parse(v);
+  if (!Number.isFinite(t)) return String(v);
+  return new Date(t).toLocaleString("zh-CN", { hour12: false });
 }
 
 function tbl(cols, rows) {
@@ -159,6 +178,45 @@ function applyView(d) {
   };
 }
 
+const agentName = (m, a) => [m, a].filter(Boolean).join(" / ") || "-";
+
+/** 打开一条消息的完整链路：本侧字段 + 对侧（回执/原任务）。 */
+function openDetail(rec, dir) {
+  const raw = DATA || {};
+  const peerRec = dir === "out"
+    ? (raw.inbound || []).find((x) => String(x.answers || "").trim() === String(rec.id))
+    : (raw.outbound || []).find((x) => String(x.id) === String(rec.answers || ""));
+  const rows = [
+    ["方向", dir === "out" ? "出站（本机 → 对端）" : "入站（对端 → 本机）"],
+    ["任务 id", rec.id || "-"],
+    ["来源", agentName(rec.fromMachine || rec.from, rec.fromAgent)],
+    ["交给", agentName(rec.toMachine, rec.toAgent)],
+    ["状态", rec.status || "-"],
+    ["回执给（answers）", rec.answers || "-"],
+    ["时间（本机）", fmtTime(rec.at)],
+    ["时间（UTC）", rec.at || "-"],
+    ["路由决策", rec.route || "-"],
+  ];
+  const kv = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  let html = `<dl>${kv}</dl><div class="muted" style="margin:6px 0">任务正文</div><pre>${esc(rec.task || "（空）")}</pre>`;
+  if (peerRec) {
+    html += `<div class="muted" style="margin:14px 0 6px">${dir === "out" ? "对端回执" : "它回答的原任务"}（${esc(peerRec.id)}）</div>`
+      + `<dl><dt>来自</dt><dd>${esc(agentName(peerRec.fromMachine || peerRec.from, peerRec.fromAgent))}</dd>`
+      + `<dt>时间（本机）</dt><dd>${esc(fmtTime(peerRec.at))}</dd>`
+      + `<dt>状态</dt><dd>${esc(peerRec.status || "-")}</dd></dl>`
+      + `<pre>${esc(peerRec.task || "（空）")}</pre>`;
+  } else {
+    html += `<div class="muted" style="margin-top:12px">${dir === "out" ? "还没有对应回执" : "找不到它回答的原任务（可能是历史记录已被截断）"}</div>`;
+  }
+  $("modalTitle").textContent = dir === "out" ? "出站消息链路" : "入站消息链路";
+  $("modalBody").innerHTML = html;
+  $("modal").classList.add("on");
+}
+
+function closeDetail() {
+  $("modal").classList.remove("on");
+}
+
 function render(raw) {
   const d = applyView(raw);
   DATA = raw;
@@ -194,13 +252,13 @@ function render(raw) {
 
   let qh = '<div class="box"><strong>等待回执</strong> <span class="tag ' + (d.queue?.awaiting ? "warn" : "dim") + '">' + (d.queue?.awaiting || 0) + " 条</span></div>";
   qh += tbl(
-    [["id", "id", "mono"], ["toMachine", "目标"], ["toAgent", "交给"], ["age", "已等", "mono"], ["task", "内容"]],
+    [["id", "id", "mono"], ["toMachine", "目标"], ["toAgent", "交给"], ["at", "时间", "mono", (r, v) => fmtTime(v)], ["age", "已等", "mono"], ["task", "内容"]],
     (d.awaiting || []).map((t) => ({ ...t, age: ago(t.at) })),
   );
   for (const b of d.pending) {
     qh += '<div class="box"><strong>' + esc(b.agentId) + '</strong> <span class="tag ' + (b.count ? "warn" : "dim") + '">' + b.count + " 条</span></div>";
     qh += tbl(
-      [["id", "id", "mono"], ["answers", "answers", "mono"], ["at", "时间", "mono"], ["task", "内容"], ["op", "", "", (r) => '<button class="danger" data-ack="' + esc(b.agentId) + "|" + esc(r.id) + '">认领</button>']],
+      [["id", "id", "mono"], ["answers", "answers", "mono"], ["at", "时间", "mono", (r, v) => fmtTime(v)], ["task", "内容"], ["op", "", "", (r) => '<button class="danger" data-ack="' + esc(b.agentId) + "|" + esc(r.id) + '">认领</button>']],
       b.items,
     );
   }
@@ -218,14 +276,18 @@ function render(raw) {
 
   const f = $("filter").value.trim().toLowerCase();
   const pass = (t) => !f || [t.id, t.from, t.fromMachine, t.toAgent, t.toMachine, t.task, t.status].join(" ").toLowerCase().includes(f);
+  const inRows = d.inbound.filter(pass).map((t) => ({ ...t, toAgent: agentOf(t.toAgent) }));
+  const outRows = d.outbound.filter(pass).map((t) => ({ ...t, fromAgent: agentOf(t.fromAgent) }));
   $("inBox").innerHTML = tbl(
-    [["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["at", "时间", "mono"], ["task", "内容"]],
-    d.inbound.filter(pass).map((t) => ({ ...t, toAgent: agentOf(t.toAgent) })),
+    [["id", "id", "mono"], ["from", "来自"], ["toAgent", "交给"], ["status", "状态"], ["at", "时间", "mono", (r, v) => fmtTime(v)], ["task", "内容"]],
+    inRows,
   );
   $("outBox").innerHTML = tbl(
-    [["id", "id", "mono"], ["toMachine", "目标"], ["answers", "回执给", "mono"], ["status", "状态"], ["at", "时间", "mono"], ["task", "内容"]],
-    d.outbound.filter(pass).map((t) => ({ ...t, fromAgent: agentOf(t.fromAgent) })),
+    [["id", "id", "mono"], ["toMachine", "目标"], ["answers", "回执给", "mono"], ["status", "状态"], ["at", "时间", "mono", (r, v) => fmtTime(v)], ["task", "内容"]],
+    outRows,
   );
+  $("inBox").querySelectorAll("tbody tr").forEach((tr, i) => { tr.onclick = () => openDetail(inRows[i], "in"); });
+  $("outBox").querySelectorAll("tbody tr").forEach((tr, i) => { tr.onclick = () => openDetail(outRows[i], "out"); });
 }
 
 /**
@@ -261,6 +323,9 @@ async function tick() {
 $("refresh").onclick = tick;
 $("filter").oninput = () => { if (DATA) render(DATA); };
 $("viewer").onchange = () => { if (DATA) render(DATA); };
+$("modalClose").onclick = closeDetail;
+$("modal").onclick = (e) => { if (e.target.id === "modal") closeDetail(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
 
 $("auto").onchange = () => setIntervalSwitch();
 
