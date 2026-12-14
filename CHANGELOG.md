@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.99
+
+- **hook-gate 统一按 busy 标记**：去掉 `surface=cli` 无条件 arm 的旧规则 —— 之前桌面会话
+  会被 cli + desktop_code 两个 hook 各起一个后台等待器（cli 那个永远等不到消息）
+- 现在哪个 surface 最近真的用过 mesh（mesh_run / mesh_inbox_wait 写 busy），才给
+  它起等待器；同一会话不再重复起
+
 ## 0.5.98
 
 - **CC 收件箱等待不再空转刷工具调用**：
