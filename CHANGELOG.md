@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.89
+
+- **兼容 0.5.27 老客户端**：daemon 默认对外提供 legacy 名片（`app:"dsh-mesh"`、v2、
+  proto 不变、id 沿用升级前 manifest 的 nodeId、machine 沿用 state.json），
+  新客户端用 `/health?v=2` 或 `Accept: application/vnd.dsh-mesh.v2+json` 取 daemon 形状
+- **双心跳**：daemon 组播一个周期发两份名片（daemon 版 + legacy 版），老端能发现
+- **legacy 派发兼容**：不带 `X-Dsh-Mesh-Proto: 2` 头且缺 agent 时默认 `dsh:default`；
+  带该头才严格校验多 agent
+- 新增 `GET /mesh/v1/tasks`（`{ok:true,tasks:[…]}`），老端回读可用
+
 ## 0.5.88
 
 - 桥接模式下状态页由 daemon 提供：`/ui/data` 现在透出 `bridge`（读

@@ -95,3 +95,19 @@ health/peers 形状、远端 501）。
   Phase 4 切换后只保留一个。
 - 队列目前落盘在 DSH 侧（`node-inbox.json`）；Phase 3 起改由 daemon 拥有，
   需要一次性迁移（或从空队列开始，旧消息留给旧节点处理完）。
+
+## 与 0.5.27 老客户端的兼容（0.5.89）
+
+老客户端（dsd-mesh 0.5.27 及更早）有四条硬契约，daemon 全部兼容：
+
+| 环节 | 老端判据 | daemon 的做法 |
+|---|---|---|
+| 组播收件 | `app === "dsh-mesh"` | **双心跳**：一个周期发两份名片（daemon 版 + legacy 版，legacy 用旧 id/machine） |
+| 记录准入 | app/id/v/proto | legacy 名片 `app:"dsh-mesh"`、`v:2`、`proto:"dsh-mesh"`、id 沿用升级前 manifest 的 nodeId（16 位 hex）、machine 沿用 state.json |
+| 主动扫描 | `/health` 的 `app === "dsh-mesh"` | `/mesh/v1/health` **默认返回 legacy 形状**；新客户端用 `?v=2` 或 `Accept: application/vnd.dsh-mesh.v2+json` 取 daemon 形状 |
+| 派发 | 9 字段、无 agent | 无 `X-Dsh-Mesh-Proto: 2` 头时缺省 `toAgent = "dsh:default"`；带该头才严格校验多 agent |
+| 回读 | `GET /mesh/v1/tasks` | 已提供 `{ok:true, tasks:[…]}` |
+| 握手 | `/mesh/v1/hello` 只读 ok/id/machine/requirePairing | 保持兼容 |
+
+注意：老端仍只扫自己网卡的 /24，热点/蜂窝场景组播可能收不到；**主动扫描是主路**，
+daemon 保证同网段 + legacy 名片即可被发现。
