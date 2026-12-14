@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.105
+
+- 面板「手动对端」区域加**网段扫描**输入（CIDR，留空=自动网段）；`/mesh/api/scan` 支持
+  `{range}`，普通模式 `runScan` 也按指定网段枚举地址
+- 修复 daemon 手动对端持久化（缺 `writeFileSync` import，写入静默失败）
+
 ## 0.5.103
 
 - 手动对端持久化改用 daemon 自己的 `mesh/daemon-manual-peers.json`：之前写插件也在写的

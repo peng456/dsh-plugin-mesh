@@ -6661,6 +6661,26 @@ window.__ModuleLoader__.load({
       const list = Array.isArray(cfg && cfg.manualPeers) ? cfg.manualPeers : [];
       const [value, setValue] = react.useState("");
       const [busy, setBusy] = react.useState("");
+      const [scanRange, setScanRange] = react.useState("");
+      const [scanBusy, setScanBusy] = react.useState(false);
+
+      const scanSubnet = async () => {
+        if (scanBusy) return;
+        setScanBusy(true);
+        try {
+          const r = await api("/scan", scanRange.trim() ? { range: scanRange.trim() } : {});
+          if (r && r.ok) {
+            push("success", `扫描完成：发现 ${r.found ?? 0} 台（探测 ${r.scanned ?? "?"} 个地址${scanRange.trim() ? "，网段 " + scanRange.trim() : ""}）`);
+            await reload();
+          } else {
+            push("error", `扫描失败：${apiErr(r)}`);
+          }
+        } catch (e) {
+          push("error", `扫描失败：${String((e && e.message) || e)}`);
+        } finally {
+          setScanBusy(false);
+        }
+      };
 
       const add = async () => {
         const address = value.trim();
@@ -6734,6 +6754,25 @@ window.__ModuleLoader__.load({
             Button,
             { variant: "primary", size: "sm", loading: busy === "add", disabled: !value.trim(), onClick: add },
             "添加",
+          ),
+        ),
+        h(
+          "div",
+          { className: "mesh-inline-form", style: { marginTop: 10 } },
+          h("input", {
+            className: "mesh-input",
+            value: scanRange,
+            placeholder: "网段 CIDR，如 192.168.1.0/24（留空=自动网段）",
+            "aria-label": "扫描网段",
+            onChange: (e) => setScanRange(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === "Enter") scanSubnet();
+            },
+          }),
+          h(
+            Button,
+            { variant: "ghost", size: "sm", loading: scanBusy, onClick: scanSubnet },
+            "扫描网段",
           ),
         ),
         list.length === 0
