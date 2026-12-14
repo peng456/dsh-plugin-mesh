@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.103
+
+- 手动对端持久化改用 daemon 自己的 `mesh/daemon-manual-peers.json`：之前写插件也在写的
+  `state.json.manualPeers`，会被插件的 saveState 立刻覆盖（实测写完就没了）；面板的
+  `manualPeers` 在桥接模式下合并展示这份文件
+
 ## 0.5.102
 
 - **手动选择网段扫描 + 手动填对端地址**：
