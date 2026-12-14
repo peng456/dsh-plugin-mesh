@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.100
+
+- **App 内不再误起 cli 面的等待器**：hook 按 `CLAUDE_CODE_ENTRYPOINT` 分闸 ——
+  桌面 App（claude-desktop*）跳过 `--surface cli`，终端 CLI 跳过 `--surface desktop_code`
+  （settings.json 里两条 hook 都还在，各管各的会话）
+
 ## 0.5.99
 
 - **hook-gate 统一按 busy 标记**：去掉 `surface=cli` 无条件 arm 的旧规则 —— 之前桌面会话
