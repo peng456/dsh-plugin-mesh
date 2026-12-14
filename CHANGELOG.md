@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.91
+
+- **按字段判兼容级**（`lib/compat.js`）：老对端（无 endpoints/agents，如手机端 0.5.27）
+  出站自动剥掉 `toAgent/toSessionId/fromSessionId/fromTurnId/newSession/originSession/workspace`，
+  只发它认识的内容/回执字段；新对端原样保留
+- **入站按能力兜底**：缺 `toAgent` 默认 `dsh:default`，缺 `fromAgent` 也标为 legacy，
+  不再因为字段缺失拒收
+- **daemon 派发同样裁剪**；daemon 由 supervisor 拉起时默认 `--scan`（组播被挡也能扫到）
+- **组播多网卡**：除默认网卡外，对本机每个 IPv4 网卡都尝试 `addMembership`
+  （热点 + 有线/蜂窝并存时，手机端挂热点网段也能互相发现）
+
 ## 0.5.90
 
 - **在线 ≠ 可派发**：`orderedEndpoints` 对老对端（只有 host/port、没有 endpoints 表）
