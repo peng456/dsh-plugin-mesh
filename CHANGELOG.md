@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.97
+
+- 桥接心跳补上**重新 register**（每 20s 交替 ping/register）：之前只发 ping，
+  daemon 里 `dsh:default` 的 lastSeen 停在注册那一刻，面板会把活着的 DSH 显示成
+  "很久没见"（实测 4 小时）
+
 ## 0.5.96
 
 - 主页 **agent list 在线优先**：agent 行按「在线 → 本机 → 机器名/agentId」排序，
