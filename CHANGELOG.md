@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.98
+
+- **CC 收件箱等待不再空转刷工具调用**：
+  - `mesh_inbox_wait` 会写 busy 标记 → Stop/SessionStart hook 才愿意为这个会话 arm 常驻等待器
+  - hook 在"空收件箱"时也会发出 arm 指令（之前要先有消息才 arm，等待器永远起不来）
+  - routine 提示改为：调一次 wait，超时就结束本轮，由 hook 指示起后台 waiter（
+    `mesh-wait-inbox --no-ack`），收到定向消息才唤醒会话
+
 ## 0.5.97
 
 - 桥接心跳补上**重新 register**（每 20s 交替 ping/register）：之前只发 ping，
