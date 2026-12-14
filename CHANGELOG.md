@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.90
+
+- **在线 ≠ 可派发**：`orderedEndpoints` 对老对端（只有 host/port、没有 endpoints 表）
+  合成一条 lan 端点，修掉"端口通但派发报『没有任何已知通道』"（梁璐 0.5.27 那台）
+- `mesh_peers` 明确标出 `可派发 / 不可寻址`，并给 `user` 缺省值（老端不报应为 `?` 而非
+  `undefined`）；agents 缺失继续提示"旧版对端未上报，交给默认 agent"
+- 自测：老对端记录合成端点（79 条 tsnet 自测全过）
+
 ## 0.5.89
 
 - **兼容 0.5.27 老客户端**：daemon 默认对外提供 legacy 名片（`app:"dsh-mesh"`、v2、
