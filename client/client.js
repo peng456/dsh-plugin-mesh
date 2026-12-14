@@ -9147,6 +9147,15 @@ window.__ModuleLoader__.load({
             });
           }
         }
+        // 主页 agent list：**在线的优先**（其次本机在前、机器名/agentId 稳定排序）。
+        // 之前保持"本机在前、远端在后"的自然顺序，离线的 CC 会把在线的远端 agent 挤到 5 条之外。
+        rows.sort(
+          (a, b) =>
+            Number(b.online) - Number(a.online) ||
+            Number(b.local) - Number(a.local) ||
+            String(a.machine || "").localeCompare(String(b.machine || "")) ||
+            String(a.agentId || "").localeCompare(String(b.agentId || "")),
+        );
         return rows;
       };
 
