@@ -123,6 +123,17 @@
   <section>
     <h2>对端</h2>
     <div id="peersBox"></div>
+    <div class="muted" style="margin:12px 0 6px">手动发现（组播/扫描够不着时）</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+      <input id="scanRange" placeholder="网段 CIDR，如 192.168.1.0/24（留空=自动）" style="flex:1;min-width:220px">
+      <button id="scanRangeBtn">扫描网段</button>
+      <span id="scanRangeOut" class="muted"></span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input id="manualPeer" placeholder="对端地址 ip:port，如 192.168.1.50:45917" style="flex:1;min-width:220px">
+      <button id="manualPeerBtn">添加对端</button>
+      <span id="manualPeerOut" class="muted"></span>
+    </div>
   </section>
 
   <section>
@@ -401,6 +412,40 @@ async function tick() {
 $("refresh").onclick = tick;
 $("filter").oninput = () => { if (DATA) render(DATA); };
 $("viewer").onchange = () => { if (DATA) render(DATA); };
+/** 手动发现：daemon 模式打 /mesh/v1/*，插件模式（老）回退 /mesh/api/*。 */
+async function postFirst(urls, body) {
+  let lastErr = "";
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json", "x-mesh-ui": "1" }, body: JSON.stringify(body) });
+      if (r.status === 404) continue;
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) { lastErr = j.error || ("HTTP " + r.status); continue; }
+      return j;
+    } catch (e) { lastErr = String(e && e.message || e); }
+  }
+  throw new Error(lastErr || "请求失败");
+}
+$("scanRangeBtn").onclick = async () => {
+  const out = $("scanRangeOut"); out.textContent = "扫描中…";
+  try {
+    const range = $("scanRange").value.trim();
+    const j = await postFirst(["/mesh/v1/scan", "/mesh/api/scan"], range ? { range } : {});
+    out.textContent = `命中 ${j.found ?? 0} 台 / 探测 ${j.scanned ?? "?"} 个地址`;
+    tick();
+  } catch (e) { out.textContent = "失败：" + String(e.message || e); }
+};
+$("manualPeerBtn").onclick = async () => {
+  const out = $("manualPeerOut"); const addr = $("manualPeer").value.trim();
+  if (!addr) { out.textContent = "先填 ip:port"; return; }
+  out.textContent = "添加中…";
+  try {
+    const j = await postFirst(["/mesh/v1/peer", "/mesh/api/peers/manual"], { address: addr });
+    out.textContent = j.duplicate ? "已在列表里" : "已添加，正在探测";
+    $("manualPeer").value = "";
+    tick();
+  } catch (e) { out.textContent = "失败：" + String(e.message || e); }
+};
 $("modalClose").onclick = closeDetail;
 $("modal").onclick = (e) => { if (e.target.id === "modal") closeDetail(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });

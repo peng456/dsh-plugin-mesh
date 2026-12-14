@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.102
+
+- **手动选择网段扫描 + 手动填对端地址**：
+  - daemon 新增 `POST /mesh/v1/scan {range?}`（CIDR 如 `192.168.1.0/24`，留空扫自动网段）
+  - daemon 新增 `POST /mesh/v1/peer {address}` / `POST /mesh/v1/peer/remove {address}`，写
+    `state.json.manualPeers` 持久化并立即探活
+  - 状态页 `/mesh/v1/ui` 加「手动发现」两块：网段扫描、添加对端
+  - DSH 面板原有的 `/mesh/api/scan`、`/mesh/api/peers/manual(/remove)` 在桥接模式下
+    自动转给 daemon（插件不再当节点，之前这些接口会写进自己的空发现里）
+
 ## 0.5.101
 
 - **固化 CC 侧收件箱机制**：
