@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.92
+
+- **修重名设备**：双心跳里 legacy 那份带的是旧 id，之前会被自己收下、登记成第二台
+  `anonymous`；现在按 legacy id + 同 host/port 过滤自身
+- **修出站裁剪回归**：只剥 `toAgent/toSessionId/fromTurnId/newSession`；保留
+  `fromSessionId/originSession/workspace`，否则回执落不回原会话（实测 at-mention 回归）
+
 ## 0.5.91
 
 - **按字段判兼容级**（`lib/compat.js`）：老对端（无 endpoints/agents，如手机端 0.5.27）
