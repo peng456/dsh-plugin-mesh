@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.95
+
+- **面板里老对端不再闪「离线 · 系统未知」**：
+  - daemon 发现 TTL 120s、扫描 30s（之前 TTL 20s、扫描 60s，组播被挡时会闪离线）
+  - daemon `/peers` 透传 version/os/hostname/user/transports，`remote-discovery` 保留这些字段
+  - 老对端（无 agents）展示层补一个「默认 agent（旧版对端）」，panel 的 agent 视图能看到它
+- bridge 的 ping 被 daemon 回 `未知消息类型：ping` → node-router 已支持 ping/pong
+- 修 `warn undefined` 每 2 秒刷屏：remote-discovery 监听器按事件分类，不再无参调用 diagnostic
+
 ## 0.5.94
 
 - **"在线但够不着"的根因修复**：心跳 TTL 只有 20s，组播被 Wi-Fi/热点挡住时对端很快
