@@ -61,6 +61,13 @@ while IFS= read -r dir; do
   count=$((count + 1))
 done < <(find "$HOME/Library/Caches/claude-hostloop-plugins" -maxdepth 3 -type d -name mesh 2>/dev/null)
 
+# 4) 定时任务提示词（mesh 收件箱 routine）：仓库是唯一来源，同步到 ~/.claude
+if [ -f "$SRC/scheduled-tasks/mesh-inbox-poll/SKILL.md" ]; then
+  mkdir -p "$HOME/.claude/scheduled-tasks/mesh-inbox-poll"
+  cp "$SRC/scheduled-tasks/mesh-inbox-poll/SKILL.md" "$HOME/.claude/scheduled-tasks/mesh-inbox-poll/SKILL.md"
+  echo "✓ 已同步定时任务提示词：$HOME/.claude/scheduled-tasks/mesh-inbox-poll/SKILL.md"
+fi
+
 if [ "$count" -eq 0 ]; then
   echo "✗ 没找到 Claude.app 的插件副本 —— 先在 app 里上传一次 mesh-plugin.zip，再运行本脚本"
   exit 1

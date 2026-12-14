@@ -27,33 +27,36 @@ description: 生成「定时消化 mesh 收件箱」的提示词（粘贴到 Cla
 没有消息就什么都不做，不要打扰用户。
 ```
 
-## 第 2 段 · dispatch（投递到对应会话）
+## 第 2 段 · dispatch（阻塞等待 + 常驻等待器）
 
 ```text
-检查 mesh 收件箱：调用 mesh_inbox_claim（默认租约 5 分钟，认领后别的消费者看不到）。逐条处理：
-- 消息带 toSessionId（CC 会话，形如 local_xxx）：用 ccd_session_mgmt.send_message 原样注入该会话；
-  该会话不存在则用 ccd_session__start_session 新建会话，把整条正文（含任务 id 与回执提示）作为首条消息。
-- 消息没有 toSessionId：用 ccd_session__start_session 新建会话处理，正文原样作为首条消息。
-- 投递/新建成功后 mesh_inbox_ack 该 id。
-- 处理会话回信时按会话寻址：mesh_run({peer:"<来源机器>", agent:"<提示里的 agent>", task:"结果",
-    from_session:"<本会话 id>", to_session:"<原消息 fromSessionId>"})；要等对方再回就调用
-  mesh_inbox_wait({session_id:"<本会话 id>", timeout_ms:50000})，超时如实说明；
-  要等更久就重复调用（CC 对单次 MCP 调用有硬上限，默认 60s，别一次填 600000）。
-- toSessionId 是 DSH 会话（session-*/mesh-*）时不要用 ccd_session_mgmt 注入；在本会话用 mesh_run(answers=…) 回执。
-没有消息就不要打扰用户。
+阻塞等待 mesh 收件箱：
+- 调 mesh_inbox_wait({ timeout_ms: 55000 })（CC 对单次 MCP 调用约 60s 上限，别填更大）。
+- count>0 → 逐条处理（规则见下），处理完再调一次 mesh_inbox_wait。
+- timedOut:true → 结束本轮，不要循环重调。Stop hook 会立刻指示你用
+  Bash(run_in_background=true) 起常驻等待器（mesh-wait-inbox），照着执行；
+  它只在定向到本会话的消息到达时唤醒你。
+- toSessionId 以 local_ 开头（CC 会话）：用 ccd_session_mgmt.send_message 原样注入，
+  保留尾部回执提示与任务 id；注入成功就 mesh_inbox_ack。
+- toSessionId 以 session- 或 mesh- 开头（DSH 会话）：在本会话用 mesh_run(answers=任务id) 回执后 ack。
+- 没有 toSessionId：用 ccd_session__start_session 开新会话处理（正文原样作首条消息），
+  成功后立刻 mesh_inbox_ack；start_session 失败则退回本会话处理并说明原因。
+- 等待超时不要打扰用户；处理完消息后继续等下一轮。
 ```
 
 ## 第 3 段 · full（hook/等待器优先，定时只兜底）
 
 ```text
-检查 mesh 收件箱：调用 mesh_inbox_peek。
-如果有消息：交给本会话处理（CC_cli 有 hook 与常驻等待器，优先由它们接手；
-定时任务只作为兜底：把任务内容整理后汇报或回复）。处理完调用 mesh_inbox_ack。
-没有消息就什么都不做。
+检查 mesh 收件箱：
+- CC_cli 有 hook 与常驻等待器，实时由它们负责；定时任务只兜底。
+- 兜底时调 mesh_inbox_wait({ timeout_ms: 55000 })；count>0 就整理/回执并 mesh_inbox_ack，
+  timedOut 就如实说没有消息并结束本轮（不要循环调用）。
 ```
 
 ## 备注
 
-- 建议调度间隔 ~10 秒；这是「没有空闲会话时」的兜底，不是主路径。
-- 这段提示词只依赖 `mesh_inbox_peek` / `mesh_inbox_ack`，不依赖阻塞调用。
+- 建议调度间隔 = 每小时（兜底）；实时性靠 `mesh_inbox_wait` + hook arm 的常驻等待器，
+  不要每 10 秒空跑。
+- 阻塞等待时 CC 对单次 MCP 调用有 ~60s 硬上限，所以用 `timeout_ms:55000` + 循环/hook 等待器。
+- App 会话只起 `desktop_code` 面的等待器（entrypoint 分闸），终端 CLI 只起 `cli` 面。
 - MCP 已连接时，同样的内容也可以用 `/mcp__mesh__mesh_schedule` 生成。

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.101
+
+- **固化 CC 侧收件箱机制**：
+  - 新增 `docs/CC-WAITER.md`（hook/等待器/busy/entrypoint 规则与验证命令）
+  - `claude-plugin/scheduled-tasks/mesh-inbox-poll/SKILL.md` 纳入仓库，
+    `scripts/sync-claude-app-plugin.sh` 会同步到 `~/.claude/scheduled-tasks/`
+  - `/mesh-schedule` 的 dispatch/full 提示词改成"阻塞等待 + hook arm 等待器"，不再建议 10 秒轮询
+  - `surfaceAllowed()` 抽进 `hook-gate.js` 并有自测（hookgate 9 条）
+
 ## 0.5.100
 
 - **App 内不再误起 cli 面的等待器**：hook 按 `CLAUDE_CODE_ENTRYPOINT` 分闸 ——
