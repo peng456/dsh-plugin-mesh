@@ -8961,6 +8961,56 @@ window.__ModuleLoader__.load({
       const [resizing, setResizing] = react.useState(null);
       const [editor, setEditor] = react.useState(null);
       const [topoOpen, setTopoOpen] = react.useState(false);
+      // 主页 agent 栏的「＋」：手动对端地址 + 当前选择的扫描网段。
+      const [manualOpen, setManualOpen] = react.useState(false);
+      const [manualAddr, setManualAddr] = react.useState("");
+      const [manualBusy, setManualBusy] = react.useState(false);
+      const [manualNote, setManualNote] = react.useState(null);
+      const [scanRange, setScanRange] = react.useState(() => {
+        try { return localStorage.getItem("mesh.scanRange") || ""; } catch { return ""; }
+      });
+      const [rangeBusy, setRangeBusy] = react.useState(false);
+      const saveScanRange = (v) => {
+        setScanRange(v);
+        try { localStorage.setItem("mesh.scanRange", v); } catch { /* 无痕模式等 */ }
+      };
+      const addManualPeerNow = async () => {
+        const addr = String(manualAddr || "").trim();
+        if (!addr || manualBusy) return;
+        setManualBusy(true);
+        setManualNote(null);
+        try {
+          const r = await api("/peers/manual", { address: addr });
+          if (r && r.ok) {
+            setManualNote({ ok: true, text: r.duplicate ? `${addr} 已在列表里` : `已添加 ${addr}，正在探测` });
+            setManualAddr("");
+            if (reload) await reload();
+          } else {
+            setManualNote({ ok: false, text: `添加失败：${apiErr(r)}` });
+          }
+        } catch (e) {
+          setManualNote({ ok: false, text: `添加失败：${String((e && e.message) || e)}` });
+        } finally {
+          setManualBusy(false);
+        }
+      };
+      const scanRangeNow = async () => {
+        if (rangeBusy) return;
+        setRangeBusy(true);
+        try {
+          const r = await api("/scan", String(scanRange || "").trim() ? { range: String(scanRange).trim() } : {});
+          if (r && r.ok) {
+            push && push("success", `扫描完成：发现 ${r.found ?? 0} 台（探测 ${r.scanned ?? "?"} 个地址${String(scanRange || "").trim() ? "，网段 " + String(scanRange).trim() : ""}）`);
+            if (reload) await reload();
+          } else {
+            push && push("error", `扫描失败：${apiErr(r)}`);
+          }
+        } catch (e) {
+          push && push("error", `扫描失败：${String((e && e.message) || e)}`);
+        } finally {
+          setRangeBusy(false);
+        }
+      };
       const cfg = (state && state.config) || {};
       // 与「设备」页同一套两级审批：主页的设备卡也能直接开关。
       const approval = approvalPolicy || (state && state.approvalPolicy) || { mode: "allow", peers: {} };
@@ -9419,6 +9469,33 @@ window.__ModuleLoader__.load({
                   )
                 : null,
               h(HomeSwitchBar, { sw: state && state.switch, push, reload }),
+              h(
+                "div",
+                { className: "mesh-range-row", style: { display: "flex", gap: 6, alignItems: "center", marginTop: 10, flexWrap: "wrap" } },
+                h("span", { className: "muted" }, "扫描网段"),
+                h("input", {
+                  className: "mesh-input",
+                  list: "mesh-range-options",
+                  style: { flex: "1 1 160px", minWidth: 140 },
+                  value: scanRange,
+                  placeholder: "自动（可填 192.168.1.0/24）",
+                  "aria-label": "扫描网段",
+                  onChange: (e) => saveScanRange(e.target.value),
+                  onKeyDown: (e) => {
+                    if (e.key === "Enter") scanRangeNow();
+                  },
+                }),
+                h(
+                  "datalist",
+                  { id: "mesh-range-options" },
+                  (Array.isArray(cfg.scanRanges) ? cfg.scanRanges : []).map((r) => h("option", { key: String(r), value: String(r) })),
+                ),
+                h(
+                  Button,
+                  { variant: "ghost", size: "sm", icon: "scan", loading: rangeBusy, onClick: scanRangeNow },
+                  "按网段扫描",
+                ),
+              ),
             ),
             footer: h(
               react.Fragment,
@@ -9435,8 +9512,56 @@ window.__ModuleLoader__.load({
           return h(BoardCard, {
             ...common,
             subtitle: `${rows.length} 个 agent`,
-            status: h(Badge, { kind: online ? "ok" : "muted" }, `${online} 节点在线`),
-            children: miniAgentRows("all"),
+            status: h(
+              react.Fragment,
+              null,
+              h(Badge, { kind: online ? "ok" : "muted" }, `${online} 节点在线`),
+              h(
+                Button,
+                {
+                  variant: "ghost",
+                  size: "sm",
+                  onClick: () => setManualOpen((v) => !v),
+                  title: "手动添加对端地址（ip:port）；组播/扫描够不着时用",
+                  "aria-label": "手动添加对端地址",
+                },
+                "＋",
+              ),
+            ),
+            children: h(
+              react.Fragment,
+              null,
+              miniAgentRows("all"),
+              manualOpen
+                ? h(
+                    "div",
+                    { className: "mesh-manual-add", style: { marginTop: 10, display: "flex", flexDirection: "column", gap: 6 } },
+                    h(
+                      "div",
+                      { style: { display: "flex", gap: 6, alignItems: "center" } },
+                      h("input", {
+                        className: "mesh-input",
+                        style: { flex: "1 1 auto", minWidth: 0 },
+                        value: manualAddr,
+                        placeholder: "对端地址 ip:port，如 192.168.1.50:45917",
+                        "aria-label": "手动对端地址",
+                        onChange: (e) => setManualAddr(e.target.value),
+                        onKeyDown: (e) => {
+                          if (e.key === "Enter") addManualPeerNow();
+                        },
+                      }),
+                      h(
+                        Button,
+                        { variant: "primary", size: "sm", loading: manualBusy, disabled: !String(manualAddr || "").trim(), onClick: addManualPeerNow },
+                        "添加",
+                      ),
+                    ),
+                    manualNote
+                      ? h("div", { className: cls("mesh-dispatch-msg", manualNote.ok ? "is-ok" : "is-err"), role: "status" }, manualNote.text)
+                      : null,
+                  )
+                : null,
+            ),
             footer: h(Button, { variant: "ghost", size: "sm", icon: "device", onClick: onDevices }, "查看全部 agent"),
           });
         }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.106
+
+- 主页 **agent 栏加「＋」**：展开后可手动填对端地址（ip:port）并立即探测登记
+- 主页 **概览卡片加「扫描网段」入口**：输入 CIDR（或从 config.scanRanges 选），点「按网段扫描」；
+  上次选择保存在 localStorage
+- 桥接模式下这两个入口走 `/mesh/api/scan` / `/mesh/api/peers/manual`（自动转给 daemon）
+
 ## 0.5.105
 
 - 面板「手动对端」区域加**网段扫描**输入（CIDR，留空=自动网段）；`/mesh/api/scan` 支持
