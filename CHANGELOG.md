@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.107
+
+- 扫描网段 / 手动对端进入 **MCP server（CC 侧）**：
+  - `mesh_scan({range?})`：CIDR 网段扫描（不传=自动网段）
+  - `mesh_peer_add({address})` / `mesh_peer_remove({address})`：手动对端地址，持久化
+  - 走本机节点 HTTP（daemon 的 `/v1/scan`、`/v1/peer`），带配对码
+- DSH agent 工具同步：`mesh_scan` 带 `range`（桥接模式转 daemon），新增
+  `mesh_peer_add` / `mesh_peer_remove`（桥接模式转 daemon，普通模式写插件状态）
+- 修 `_selftest-uds` 的 hook 用例（cli 面现在要 busy 标记才 arm）；route-policy 覆盖检查
+  不再把 daemon 路由字面量算成插件路由
+
 ## 0.5.106
 
 - 主页 **agent 栏加「＋」**：展开后可手动填对端地址（ip:port）并立即探测登记
