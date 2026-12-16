@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.117
+
+- **接入 WorkBuddy（腾讯桌面端 5.13.1）**：`~/.workbuddy/mcp.json` `mcpServers.mesh`
+  （kind `workbuddy` / `WorkBuddy_desktop`，连接器里信任一次）→ 面板出现 `workbuddy:desktop`
+- setup 脚本 / e2e / presence 名单 / 文档同步 WorkBuddy；`docs/AGENT-MCP.md` 补
+  ELECTRON_RUN_AS_NODE 坑、CUA always 权限 id 算法、Grok Build(Cursor)/WorkBuddy/Antigravity 排查
+
 ## 0.5.116
 
 - daemon 每 10s 清理 60s 没心跳的陈旧 agent（`pruneAgentCache`）：关掉的会话/换身份前的

@@ -67,6 +67,8 @@ function loadEntries() {
   push("cursor", c, "cursor");
   const a = readJson(join(HOME, ".gemini", "config", "mcp_config.json"))?.mcpServers?.mesh;
   push("antigravity", a, "antigravity");
+  const wb = readJson(join(HOME, ".workbuddy", "mcp.json"))?.mcpServers?.mesh;
+  push("workbuddy", { command: wb?.command, args: wb?.args, env: wb?.env || {} }, "workbuddy");
   return out.filter((e) => only.size === 0 || only.has(e.app));
 }
 const entries = loadEntries();

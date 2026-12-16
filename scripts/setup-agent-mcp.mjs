@@ -12,6 +12,7 @@
  *   gemini            ~/.gemini/settings.json mcpServers.mesh       Gemini_cli
  *   cursor            ~/.cursor/mcp.json mcpServers.mesh            Cursor_desktop
  *   antigravity       ~/.gemini/config/mcp_config.json mcpServers.mesh  Antigravity_desktop
+ *   workbuddy         ~/.workbuddy/mcp.json mcpServers.mesh            WorkBuddy_desktop
  *
  * ChatGPT.app / GitHub Copilot.app：只支持远程 MCP（ChatGPT）或未发现配置入口，见 docs/AGENT-MCP.md。
  *
@@ -47,6 +48,7 @@ const DESKTOP_AGENT_TYPES = {
   gemini: "Gemini_cli", // Gemini 只有 CLI（桌面的是 Antigravity）
   cursor: "Cursor_desktop",
   antigravity: "Antigravity_desktop",
+  workbuddy: "WorkBuddy_desktop",
 };
 const desktopType = (app) => DESKTOP_AGENT_TYPES[app];
 
@@ -174,6 +176,18 @@ function hasBin(name) {
   } else done("cursor", "skipped", "未安装");
 }
 
+// ── workbuddy（WorkBuddy 桌面端读 ~/.workbuddy/mcp.json；首次需在连接器里点「信任」）──
+{
+  const file = join(HOME, ".workbuddy", "mcp.json");
+  if (existsSync(join(HOME, ".workbuddy")) || existsSync("/Applications/WorkBuddy.app")) {
+    const cfg = readJson(file);
+    const next = { type: "stdio", command: nodeBin, args: baseArgs("workbuddy"), env: { MESH_AGENT_TYPE: desktopType("workbuddy") } };
+    const cur = (cfg.mcpServers || {}).mesh;
+    if (JSON.stringify(cur) === JSON.stringify(next)) done("workbuddy", "unchanged", file);
+    else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("workbuddy", "updated", file); }
+  } else done("workbuddy", "skipped", "未安装");
+}
+
 // ── antigravity ──
 {
   const file = join(HOME, ".gemini", "config", "mcp_config.json");
@@ -197,4 +211,4 @@ if (!DRY) {
 for (const r of report) console.log(`${r.status.padEnd(9)} ${r.app.padEnd(13)} ${r.detail}`);
 console.log(`存在感名单：${apps.map((a) => a.kind).join("、") || "（无）"}`);
 console.log(`\n${DRY ? "（dry-run，未写文件）" : ""}node=${nodeBin}\nserver=${server}`);
-console.log("未自动接入：ChatGPT.app（只支持远程 MCP）、GitHub Copilot.app（未发现本机 MCP 配置入口）");
+console.log("说明：ChatGPT.app=Codex 桌面，走 Codex 配置；GitHub Copilot.app 走 ~/.copilot/mcp-config.json；WorkBuddy 首次需在其连接器里点「信任」。");

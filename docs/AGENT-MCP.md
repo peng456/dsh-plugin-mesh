@@ -48,6 +48,7 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 | Cursor.app | `cursor:desktop` / `Cursor_desktop` | `Cursor_desktop` |
 | Antigravity / Antigravity IDE | `antigravity:desktop` / `Antigravity_desktop` | `Antigravity_desktop` |
 | Gemini CLI（无桌面 app） | `gemini:cli` / `Gemini_cli` | `Gemini_cli` |
+| WorkBuddy 桌面端 | `workbuddy:desktop` / `WorkBuddy_desktop` | `WorkBuddy_desktop` |
 
 ## 桌面端 app 的落点（按 bundle id 核实）
 
@@ -58,6 +59,7 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 | GitHub Copilot.app | `com.github.githubapp` | copilot-sdk；共享 `~/.copilot/mcp-config.json` / `~/.copilot/settings.json` 体系 | 已配（CLI 同一份）；若 app 不识别，需在它自己的设置里加同样的 stdio server |
 | Cursor.app | `com.todesktop.230313mzl4w4u92` | `~/.cursor/mcp.json` `mcpServers.mesh` | 已配 |
 | Antigravity / Antigravity IDE | `com.google.antigravity` / `-ide` | `~/.gemini/config/mcp_config.json` `mcpServers.mesh` | 已配 |
+| WorkBuddy | `com.tencent.workbuddy.mac` | `~/.workbuddy/mcp.json` `mcpServers.mesh`（连接器里需「信任」一次） | 已配 |
 
 说明：`ChatGPT.app` 的 bundle 是 `com.openai.codex`（Codex 桌面），不是纯聊天的 ChatGPT；它会读
 `~/.codex/config.toml`，所以通过 Codex 那条配置已经接入。纯聊天版（若以后单独装 `com.openai.chat`）
@@ -89,3 +91,15 @@ node scripts/e2e-agent-messaging.mjs --only codex,cursor --skip-messaging
    B `mesh_run(answers=…)` → A claim 收到回执），共 42 个有向对。
 
 实测：15 通过 / 0 失败 / 0 跳过（42/42 对通过）。
+
+## 本机踩过的坑（2026-12-17）
+
+- **别在 DSH 的 bash 里直接 `open -a` Electron 应用**：DSH bash 环境里有 `ELECTRON_RUN_AS_NODE=1`，Electron 会以 Node 模式启动后立刻退出（报 “Application exited during launch”）。
+  正确做法：`env -u ELECTRON_RUN_AS_NODE open -a "/Applications/xxx.app"`，或让用户从 Dock 打开。
+- **CUA 的 per-app 授权**：DSH 的 `~/.dsh/storages/cua_permissions_<hash>.json` 里 `always` 条目才免弹窗；`cua.id = sha256("macos:bundle-id:<bundle id>")`。
+  Grok Build = Cursor（`com.todesktop.230313mzl4w4u92`）；WorkBuddy = `com.tencent.workbuddy.mac`。
+- Grok Build（Cursor 3.34）的 MCP：`~/.cursor/mcp.json`；MCP 日志在 `~/Library/Application Support/Cursor/molten/logs/mcp/user-mesh.log`（断开后重启 App 会重连）。
+- WorkBuddy 的 MCP：`~/.workbuddy/mcp.json`，首次要在「专家·技能·连接器 → 连接器 → 自定义连接器 → MCP 服务管理」里点「信任」，
+  之后对话框显示 `1 启用`；日志 tool list 在 `~/.workbuddy/mcp-tool-list.json`。
+- Antigravity：个人免费 plan 需要 Google 账号验证 + 地区在支持范围（否则报 “not eligible for Gemini Code Assist for individuals because it is not currently available in your location”）。
+- ChatGPT.app 其实是 `com.openai.codex`（Codex 桌面），读 `~/.codex/config.toml`，并非纯聊天 ChatGPT。
