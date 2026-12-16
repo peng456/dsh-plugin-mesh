@@ -5,13 +5,13 @@
  * 每个应用配置一份 stdio server（node mcp-server.js --profile <profile> --kind <kind>），
  * 并用环境变量 MESH_AGENT_TYPE 区分 agent 身份（surface 取第一个下划线后的部分）：
  *
- *   claude-code (CC)  ~/.claude.json mcpServers.mesh          （cli / desktop_code 由 entrypoint 区分）
- *   codex             ~/.codex/config.toml mcp_servers.mesh    MESH_AGENT_TYPE=Codex_cli
- *   copilot           ~/.copilot/mcp-config.json mcpServers.mesh   Copilot_cli
- *   opencode          ~/.config/opencode/opencode.json mcp.<name>   OpenCode_cli  （V2: mcp.servers.<name>）
+ *   claude-code (CC)  ~/.claude.json mcpServers.mesh          （app 会话 desktop_code / CLI cli 由 entrypoint 区分）
+ *   codex             ~/.codex/config.toml mcp_servers.mesh    MESH_AGENT_TYPE=Codex_desktop
+ *   copilot           ~/.copilot/mcp-config.json mcpServers.mesh   Copilot_desktop
+ *   opencode          ~/.config/opencode/opencode.json mcp.<name>   OpenCode_desktop  （V2: mcp.servers.<name>）
  *   gemini            ~/.gemini/settings.json mcpServers.mesh       Gemini_cli
- *   cursor            ~/.cursor/mcp.json mcpServers.mesh            Cursor_cli
- *   antigravity       ~/.gemini/config/mcp_config.json mcpServers.mesh  Antigravity_cli
+ *   cursor            ~/.cursor/mcp.json mcpServers.mesh            Cursor_desktop
+ *   antigravity       ~/.gemini/config/mcp_config.json mcpServers.mesh  Antigravity_desktop
  *
  * ChatGPT.app / GitHub Copilot.app：只支持远程 MCP（ChatGPT）或未发现配置入口，见 docs/AGENT-MCP.md。
  *
@@ -36,6 +36,19 @@ const installedServer = join(HOME, ".dsh", "profiles", profile, "node_modules", 
 const repoServer = join(here, "..", "lib", "node", "mcp-server.js");
 const server = existsSync(installedServer) ? installedServer : resolve(repoServer);
 const baseArgs = (kind) => [server, "--profile", profile, "--kind", kind];
+
+// 桌面端优先：桌面 app 与 CLI 共用同一份 MCP 配置时，身份统一用**桌面面**（*_desktop）。
+// Claude.app 不用 env：mcp-core 按 CLAUDE_CODE_ENTRYPOINT 自己判 desktop_code / cli。
+const DESKTOP_AGENT_TYPES = {
+  "claude-code": "CC_desktop_code",
+  codex: "Codex_desktop",
+  copilot: "Copilot_desktop",
+  opencode: "OpenCode_desktop",
+  gemini: "Gemini_cli", // Gemini 只有 CLI（桌面的是 Antigravity）
+  cursor: "Cursor_desktop",
+  antigravity: "Antigravity_desktop",
+};
+const desktopType = (app) => DESKTOP_AGENT_TYPES[app];
 
 function backup(file) {
   if (!existsSync(file)) return;
@@ -85,7 +98,7 @@ function hasBin(name) {
       `]`,
       "",
       "[mcp_servers.mesh.env]",
-      'MESH_AGENT_TYPE = "Codex_cli"',
+      `MESH_AGENT_TYPE = "${desktopType("codex")}"`,
       "",
     ].join("\n");
     // 删掉已有的 [mcp_servers.mesh] 与 [mcp_servers.mesh.env] 段（到下一个顶层 [ 为止）
@@ -109,7 +122,7 @@ function hasBin(name) {
   const file = join(HOME, ".copilot", "mcp-config.json");
   if (existsSync(dirname(file)) || hasBin("copilot")) {
     const cfg = readJson(file);
-    const next = { tools: ["*"], type: "local", command: nodeBin, args: baseArgs("copilot"), env: { MESH_AGENT_TYPE: "Copilot_cli" } };
+    const next = { tools: ["*"], type: "local", command: nodeBin, args: baseArgs("copilot"), env: { MESH_AGENT_TYPE: desktopType("copilot") } };
     const cur = (cfg.mcpServers || {}).mesh;
     if (JSON.stringify(cur) === JSON.stringify(next)) done("copilot", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("copilot", "updated", file); }
@@ -121,7 +134,7 @@ function hasBin(name) {
   const file = join(HOME, ".config", "opencode", "opencode.json");
   if (existsSync(file) || existsSync(dirname(file)) || hasBin("opencode")) {
     const cfg = readJson(file);
-    const entry = { type: "local", command: [nodeBin, ...baseArgs("opencode")], environment: { MESH_AGENT_TYPE: "OpenCode_cli" } };
+    const entry = { type: "local", command: [nodeBin, ...baseArgs("opencode")], environment: { MESH_AGENT_TYPE: desktopType("opencode") } };
     const container = cfg.mcp && cfg.mcp.servers ? cfg.mcp.servers : null;
     if (container) {
       container.mesh = entry;
@@ -154,7 +167,7 @@ function hasBin(name) {
   const file = join(HOME, ".cursor", "mcp.json");
   if (existsSync(dirname(file)) || existsSync("/Applications/Cursor.app") || hasBin("cursor")) {
     const cfg = readJson(file);
-    const next = { command: nodeBin, args: baseArgs("cursor"), env: { MESH_AGENT_TYPE: "Cursor_cli" } };
+    const next = { command: nodeBin, args: baseArgs("cursor"), env: { MESH_AGENT_TYPE: desktopType("cursor") } };
     const cur = (cfg.mcpServers || {}).mesh;
     if (JSON.stringify(cur) === JSON.stringify(next)) done("cursor", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("cursor", "updated", file); }
@@ -166,24 +179,15 @@ function hasBin(name) {
   const file = join(HOME, ".gemini", "config", "mcp_config.json");
   if (existsSync(join(HOME, ".gemini", "antigravity")) || existsSync("/Applications/Antigravity.app")) {
     const cfg = readJson(file);
-    const next = { command: nodeBin, args: baseArgs("antigravity"), env: { MESH_AGENT_TYPE: "Antigravity_cli" } };
+    const next = { command: nodeBin, args: baseArgs("antigravity"), env: { MESH_AGENT_TYPE: desktopType("antigravity") } };
     const cur = (cfg.mcpServers || {}).mesh;
     if (JSON.stringify(cur) === JSON.stringify(next)) done("antigravity", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("antigravity", "updated", file); }
   } else done("antigravity", "skipped", "未安装");
 }
 
-// 给「桌面端存在感」守护进程的名单：app → MESH_AGENT_TYPE（claude-code 的 cli 面用 CC_cli）
-const AGENT_TYPES = {
-  "claude-code": "CC_cli",
-  codex: "Codex_cli",
-  copilot: "Copilot_cli",
-  opencode: "OpenCode_cli",
-  gemini: "Gemini_cli",
-  cursor: "Cursor_cli",
-  antigravity: "Antigravity_cli",
-};
-const apps = report.filter((r) => r.status !== "skipped" && AGENT_TYPES[r.app]).map((r) => ({ kind: r.app, agentType: AGENT_TYPES[r.app] }));
+// 给「桌面端存在感」守护进程的名单：app → MESH_AGENT_TYPE（与配置里的一致，桌面面优先）
+const apps = report.filter((r) => r.status !== "skipped" && desktopType(r.app)).map((r) => ({ kind: r.app, agentType: desktopType(r.app) }));
 if (!DRY) {
   try {
     writeJson(join(HOME, ".dsh", "profiles", profile, "mesh", "agent-apps.json"), { apps });

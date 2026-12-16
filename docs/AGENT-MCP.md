@@ -35,6 +35,20 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 里能看到 `claude-code:cli`、`codex:cli`、`copilot:cli`、`opencode:cli`、`gemini:cli`、`cursor:cli`、
 `antigravity:cli` 等；进程退出后状态变 offline，下次会话启动自动恢复。
 
+## 桌面端 agent 身份（0.5.115）
+
+桌面 app 与 CLI 共用一份 MCP 配置时，`MESH_AGENT_TYPE` 统一用**桌面面**（面板看到的是桌面 app）：
+
+| 桌面 app | agentId / label | env |
+|---|---|---|
+| Claude.app（Claude Code 会话） | `claude-code:desktop_code` / `CC_desktop_code` | 不设（entrypoint 判定） |
+| ChatGPT.app = Codex 桌面 | `codex:desktop` / `Codex_desktop` | `Codex_desktop` |
+| GitHub Copilot.app | `copilot:desktop` / `Copilot_desktop` | `Copilot_desktop` |
+| OpenCode.app | `opencode:desktop` / `OpenCode_desktop` | `OpenCode_desktop` |
+| Cursor.app | `cursor:desktop` / `Cursor_desktop` | `Cursor_desktop` |
+| Antigravity / Antigravity IDE | `antigravity:desktop` / `Antigravity_desktop` | `Antigravity_desktop` |
+| Gemini CLI（无桌面 app） | `gemini:cli` / `Gemini_cli` | `Gemini_cli` |
+
 ## 桌面端 app 的落点（按 bundle id 核实）
 
 | 桌面应用 | bundle id | 读的配置 | 状态 |

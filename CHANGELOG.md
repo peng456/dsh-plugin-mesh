@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.115
+
+- **桌面端优先的 agent 身份**：桌面 app 与 CLI 共用一份 MCP 配置时，`MESH_AGENT_TYPE` 改成
+  桌面面 —— `CC_desktop_code`（Claude.app 仍由 entrypoint 判）、`Codex_desktop`（ChatGPT.app=Codex
+  桌面）、`Copilot_desktop`、`OpenCode_desktop`、`Cursor_desktop`、`Antigravity_desktop`；
+  `Gemini_cli` 只有 CLI。存在感守护进程名单同步改，DSH 面板显示的是桌面 app 的 agent
+- e2e 用例按 env 推导期望 agentId（带下划线的 surface 也能算对）
+
 ## 0.5.114
 
 - **桌面端 agent 持久在线**：插件启动时为 `mesh/agent-apps.json` 里的每个已接入 app 拉起常驻

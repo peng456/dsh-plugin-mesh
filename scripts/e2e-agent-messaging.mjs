@@ -71,6 +71,21 @@ function loadEntries() {
 }
 const entries = loadEntries();
 
+
+// 期望的 agentId：环境变量 MESH_AGENT_TYPE 的首个下划线之后 → surface（小写）。
+function envAgentId(e) {
+  const kind = e.args[e.args.indexOf("--kind") + 1];
+  const t = e.env?.MESH_AGENT_TYPE || "";
+  const surface = t ? t.slice(t.indexOf("_") + 1).toLowerCase() : "cli";
+  return `${kind}:${surface}`;
+}
+// 桌面存在感身份：claude 的桌面会话由 entrypoint 判 desktop_code（存在感按桌面注册）。
+function presenceAgentId(e) {
+  const kind = e.args[e.args.indexOf("--kind") + 1];
+  if (kind === "claude-code" && !e.env?.MESH_AGENT_TYPE) return "claude-code:desktop_code";
+  return envAgentId(e);
+}
+
 // ── JSON-RPC over stdio MCP client ──
 class Mcp {
   constructor(entry) {
@@ -137,8 +152,7 @@ console.log(`\n=== 0. 在线存在感（DSH Mesh 面板同源：daemon 注册表
   for (const e of entries) {
     await run(`在线 [${e.app}] agent 已在 daemon 注册且 lastSeen 新鲜`, async () => {
       if (!health) throw new Error("daemon 不可用");
-      const kind = e.args[e.args.indexOf("--kind") + 1];
-      const want = `${kind}:cli`;
+      const want = presenceAgentId(e);
       const a = (health.agents || []).find((x) => x.agentId === want);
       if (!a) throw new Error(`daemon 注册表里没有 ${want}`);
       const age = Date.now() - Date.parse(a.lastSeenAt || 0);
