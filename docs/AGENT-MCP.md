@@ -35,12 +35,22 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 里能看到 `claude-code:cli`、`codex:cli`、`copilot:cli`、`opencode:cli`、`gemini:cli`、`cursor:cli`、
 `antigravity:cli` 等；进程退出后状态变 offline，下次会话启动自动恢复。
 
-## 不能直接接的
+## 桌面端 app 的落点（按 bundle id 核实）
 
-- **ChatGPT.app**：Connectors 只接受远程 MCP（HTTPS），不能拉起本地 stdio。要接需要把 mesh MCP
-  包成 Streamable HTTP 端点并暴露到公网/隧道（加鉴权），然后在 ChatGPT 设置里加 connector —— 未做。
-- **GitHub Copilot.app（桌面应用）**：未发现本机 MCP 配置文件入口；CLI 那条已配好。
-  如果桌面版复用 `~/.copilot/mcp-config.json` 则自动生效。
+| 桌面应用 | bundle id | 读的配置 | 状态 |
+|---|---|---|---|
+| Claude.app | `com.anthropic.claudefordesktop` | `~/.claude.json` 的 `mcpServers.mesh`（Claude Code 会话；hooks 同 ~/.claude/settings.json） | 已配 |
+| ChatGPT.app（本机是 Codex 桌面，v26）/ Codex | `com.openai.codex` | `~/.codex/config.toml` 的 `[mcp_servers.mesh]`（app 资源里引用 `config.toml` 与 `mcp_servers`） | 已配 |
+| GitHub Copilot.app | `com.github.githubapp` | copilot-sdk；共享 `~/.copilot/mcp-config.json` / `~/.copilot/settings.json` 体系 | 已配（CLI 同一份）；若 app 不识别，需在它自己的设置里加同样的 stdio server |
+| Cursor.app | `com.todesktop.230313mzl4w4u92` | `~/.cursor/mcp.json` `mcpServers.mesh` | 已配 |
+| Antigravity / Antigravity IDE | `com.google.antigravity` / `-ide` | `~/.gemini/config/mcp_config.json` `mcpServers.mesh` | 已配 |
+
+说明：`ChatGPT.app` 的 bundle 是 `com.openai.codex`（Codex 桌面），不是纯聊天的 ChatGPT；它会读
+`~/.codex/config.toml`，所以通过 Codex 那条配置已经接入。纯聊天版（若以后单独装 `com.openai.chat`）
+的 Connectors 只接受远程 MCP，需要另做 HTTP 端点。
+
+桌面 App 只在启动/新会话时读配置：改完要**重启 App**；配置用绝对路径（`/Users/…/sdk/node/bin/node`），
+不依赖 GUI 的 PATH。
 
 ## 排查
 
