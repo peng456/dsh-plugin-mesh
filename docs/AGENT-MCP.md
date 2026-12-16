@@ -59,3 +59,19 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 - 手动验证某个 kind：
   `MESH_AGENT_TYPE=OpenCode_cli node lib/node/mcp-server.js --profile desktop --kind opencode`
   发 `initialize` / `tools/list` 应返回 11 个 `mesh_*` 工具。
+
+## 端到端测试
+
+```bash
+npm run e2e:agents                      # 配置/协议/两两互发（需要 daemon 在跑）
+node scripts/e2e-agent-messaging.mjs --only codex,cursor --skip-messaging
+```
+
+用例：
+1. 配置层 —— 每个应用配置里的 mesh 条目 command/args/kind/env；
+2. 协议层 —— 用各应用**自己配置**的 command/args/env 启动 mcp-server，`initialize`、
+   `tools/list`（应 11 个 `mesh_*` 工具）、`tools/call mesh_peers`、daemon 里出现该 agent；
+3. 消息层 —— 7 个 agent 两两互发（A `mesh_run wait:false` → B `mesh_inbox_claim` →
+   B `mesh_run(answers=…)` → A claim 收到回执），共 42 个有向对。
+
+实测：15 通过 / 0 失败 / 0 跳过（42/42 对通过）。

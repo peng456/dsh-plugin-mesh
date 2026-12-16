@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.113
+
+- 新增端到端测试 `scripts/e2e-agent-messaging.mjs`（`npm run e2e:agents`）：
+  1) 配置层：7 个应用各自配置里的 mesh 条目（kind/env）；
+  2) 协议层：按各应用**自己的配置**启动 mcp-server → initialize / tools/list（11 个工具）/
+     mesh_peers / 注册到 daemon；
+  3) 消息层：7 个 agent 两两互发（A 派发 → B claim → B answers 回执 → A 收到），42 个有向对全过
+- `docs/AGENT-MCP.md` 补测试说明
+
 ## 0.5.112
 
 - **mesh MCP 接入全部可接的本地 agent**（`scripts/setup-agent-mcp.mjs`，`npm run setup:agents`，幂等+备份）：
