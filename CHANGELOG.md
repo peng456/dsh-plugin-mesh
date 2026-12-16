@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.111
+
+- **daemon 发现表变化实时推到 DSH**：复用已有双向长连接，daemon 在 discovery change 时
+  广播 `{type:"peers-changed"}`（150ms 防抖），插件 remote-discovery 立刻 `refreshNow()`；
+  之前只能等 2 秒轮询窗口
+- `mesh_peers` 在桥接模式下调用时先向 daemon 拉一次最新快照（调用那一刻的 daemon 内存态），
+  不再依赖上一轮缓存
+- 自测：peers-changed 推送（假对端触发发现变化）、推送延迟、watchdog 重建全过
+
 ## 0.5.110
 
 - 修**自动网段与手动网段互相挤占**：按 netmask 展开后本机 /22 占满 1022 个地址，
