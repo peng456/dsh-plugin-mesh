@@ -173,6 +173,24 @@ function hasBin(name) {
   } else done("antigravity", "skipped", "未安装");
 }
 
+// 给「桌面端存在感」守护进程的名单：app → MESH_AGENT_TYPE（claude-code 的 cli 面用 CC_cli）
+const AGENT_TYPES = {
+  "claude-code": "CC_cli",
+  codex: "Codex_cli",
+  copilot: "Copilot_cli",
+  opencode: "OpenCode_cli",
+  gemini: "Gemini_cli",
+  cursor: "Cursor_cli",
+  antigravity: "Antigravity_cli",
+};
+const apps = report.filter((r) => r.status !== "skipped" && AGENT_TYPES[r.app]).map((r) => ({ kind: r.app, agentType: AGENT_TYPES[r.app] }));
+if (!DRY) {
+  try {
+    writeJson(join(HOME, ".dsh", "profiles", profile, "mesh", "agent-apps.json"), { apps });
+  } catch (err) { console.log(`写 agent-apps.json 失败：${err?.message ?? err}`); }
+}
+
 for (const r of report) console.log(`${r.status.padEnd(9)} ${r.app.padEnd(13)} ${r.detail}`);
+console.log(`存在感名单：${apps.map((a) => a.kind).join("、") || "（无）"}`);
 console.log(`\n${DRY ? "（dry-run，未写文件）" : ""}node=${nodeBin}\nserver=${server}`);
 console.log("未自动接入：ChatGPT.app（只支持远程 MCP）、GitHub Copilot.app（未发现本机 MCP 配置入口）");

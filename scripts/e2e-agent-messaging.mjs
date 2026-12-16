@@ -130,6 +130,24 @@ async function daemonHealth() {
   return r.json();
 }
 
+console.log(`\n=== 0. 在线存在感（DSH Mesh 面板同源：daemon 注册表，要求未开会话也在线）===`);
+{
+  let health = null;
+  try { health = await daemonHealth(); } catch (err) { bad("daemon 健康检查", String(err?.message ?? err)); }
+  for (const e of entries) {
+    await run(`在线 [${e.app}] agent 已在 daemon 注册且 lastSeen 新鲜`, async () => {
+      if (!health) throw new Error("daemon 不可用");
+      const kind = e.args[e.args.indexOf("--kind") + 1];
+      const want = `${kind}:cli`;
+      const a = (health.agents || []).find((x) => x.agentId === want);
+      if (!a) throw new Error(`daemon 注册表里没有 ${want}`);
+      const age = Date.now() - Date.parse(a.lastSeenAt || 0);
+      if (!(age >= 0 && age < 25000)) throw new Error(`${want} lastSeen 不新鲜（${Math.round(age / 1000)}s 前）`);
+      return `${want} · ${Math.round(age / 1000)}s 前心跳`;
+    });
+  }
+}
+
 console.log(`\n=== 1. 配置层（${entries.length} 个应用）===`);
 for (const e of entries) {
   await run(`配置 [${e.app}] 有 mesh stdio server 且 kind/env 正确`, async () => {

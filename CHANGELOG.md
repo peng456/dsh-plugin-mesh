@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.114
+
+- **桌面端 agent 持久在线**：插件启动时为 `mesh/agent-apps.json` 里的每个已接入 app 拉起常驻
+  `mcp-daemon`（`lib/node/app-presence.mjs`，30s 看门狗；mcp-core 每 5s 心跳），
+  DSH Mesh 面板里 claude-code/codex/copilot/opencode/gemini/cursor/antigravity 的 agent 不再
+  因"没开会话"掉线；应用真开会话时 shim 连同一个 socket，身份一致不重复
+- **面板/工具读 daemon 的实时 agent 列表**：桥接模式下 `state().localAgents` 与 `mesh_peers`
+  优先取 remote-discovery 的 `self.agents`（修了 remote-discovery 把 agents map 成字符串的 bug）
+- 自测 `e2e:agents` 新增「在线存在感」用例；setup 脚本写 `agent-apps.json`
+
 ## 0.5.113
 
 - 新增端到端测试 `scripts/e2e-agent-messaging.mjs`（`npm run e2e:agents`）：
