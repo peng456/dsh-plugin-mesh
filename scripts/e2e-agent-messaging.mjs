@@ -76,7 +76,7 @@ const entries = loadEntries();
 function envAgentId(e) {
   const kind = e.args[e.args.indexOf("--kind") + 1];
   const t = e.env?.MESH_AGENT_TYPE || "";
-  const surface = t ? t.slice(t.indexOf("_") + 1).toLowerCase() : "cli";
+  const surface = t ? t.slice(t.indexOf("_") + 1).toLowerCase() : kind === "claude-code" ? "desktop_code" : "cli";
   return `${kind}:${surface}`;
 }
 // 桌面存在感身份：claude 的桌面会话由 entrypoint 判 desktop_code（存在感按桌面注册）。
@@ -93,6 +93,9 @@ class Mcp {
     delete env.MESH_AGENT_TYPE; // 只用 entry.env 里的（避免继承污染）
     if (entry.env?.MESH_AGENT_TYPE) env.MESH_AGENT_TYPE = entry.env.MESH_AGENT_TYPE;
     delete env.CLAUDE_CODE_ENTRYPOINT;
+    // Claude.app 的 Code 会话自带 CLAUDE_CODE_ENTRYPOINT=claude-desktop*；测试按桌面会话模拟，
+    // 否则会多注册一个 claude-code:cli（这是 e2e 的产物、不是桌面端）
+    if (entry.app === "claude-code" && !entry.env?.MESH_AGENT_TYPE) env.CLAUDE_CODE_ENTRYPOINT = "claude-desktop-e2e";
     this.proc = spawn(entry.command, entry.args, { env, stdio: ["pipe", "pipe", "pipe"] });
     this.waiters = new Map();
     this.id = 0;
@@ -187,9 +190,8 @@ for (const e of entries) {
       if (miss.length) throw new Error(`缺工具 ${miss.join(",")}（实际 ${tools.length} 个）`);
       const peers = await c.call("mesh_peers", { include_offline: true });
       if (!peers || !Array.isArray(peers.peers)) throw new Error("mesh_peers 返回格式不对：" + JSON.stringify(peers).slice(0, 120));
-      const kind = e.args[e.args.indexOf("--kind") + 1];
       const health = await daemonHealth();
-      const agentId = `${kind}:cli`;
+      const agentId = envAgentId(e);
       if (!(health.agents || []).some((a) => a.agentId === agentId)) throw new Error(`daemon 里没有 ${agentId}（有 ${(health.agents || []).map((a) => a.agentId).join(",")}）`);
       sessions.set(e.app, { client: c, agentId });
       return `${agentId} · ${tools.length} tools · 对端 ${peers.peers.length} 台`;
