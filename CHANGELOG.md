@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.112
+
+- **mesh MCP 接入全部可接的本地 agent**（`scripts/setup-agent-mcp.mjs`，`npm run setup:agents`，幂等+备份）：
+  Claude Code、Codex CLI、GitHub Copilot CLI、OpenCode、Gemini CLI、Cursor、Antigravity
+- mcp-core 适配多 kind：surface 取 `MESH_AGENT_TYPE` 首个下划线后的部分（不再只认 CC/Codex 前缀）；
+  agentType/label 按 kind 生成（OpenCode_cli / Gemini_cli / Copilot_cli …）；tier 说明按 kind 区分
+  （非 CC 用通用收件箱说明，不再冒充 CC_cli）
+- 新增 `docs/AGENT-MCP.md`（各应用配置位置/验证命令/限制）
+- 未直接接：ChatGPT.app（只支持远程 MCP）、GitHub Copilot.app（未找到本机配置入口）
+- **mcp-daemon 版本握手**：shim 的 hello 带版本，daemon 回 `version`；不一致就杀掉旧 daemon 重拉
+  （长期运行的 mcp-daemon 之前会一直用旧代码：新工具/新说明在会话里看不到）
+
 ## 0.5.111
 
 - **daemon 发现表变化实时推到 DSH**：复用已有双向长连接，daemon 在 discovery change 时
