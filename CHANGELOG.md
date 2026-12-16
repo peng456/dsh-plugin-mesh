@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.116
+
+- daemon 每 10s 清理 60s 没心跳的陈旧 agent（`pruneAgentCache`）：关掉的会话/换身份前的
+  `:cli` 旧条目不再在面板/`mesh_peers` 里残留成「离线」
+
 ## 0.5.115
 
 - **桌面端优先的 agent 身份**：桌面 app 与 CLI 共用一份 MCP 配置时，`MESH_AGENT_TYPE` 改成
