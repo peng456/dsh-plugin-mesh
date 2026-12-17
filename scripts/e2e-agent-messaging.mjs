@@ -90,7 +90,7 @@ function presenceAgentId(e) {
 
 // ── JSON-RPC over stdio MCP client ──
 class Mcp {
-  constructor(entry) {
+  constructor(entry, opts = {}) {
     const env = { ...process.env, ...(entry.env || {}) };
     delete env.MESH_AGENT_TYPE; // 只用 entry.env 里的（避免继承污染）
     if (entry.env?.MESH_AGENT_TYPE) env.MESH_AGENT_TYPE = entry.env.MESH_AGENT_TYPE;
@@ -102,10 +102,22 @@ class Mcp {
     this.waiters = new Map();
     this.id = 0;
     this.stderr = "";
+    this.clientCaps = opts.clientCaps || {};
+    this.onServerRequest = opts.onServerRequest || null;
+    this.notifications = [];
+    this.serverRequests = [];
+    this.initResult = null;
     this.rl = createInterface({ input: this.proc.stdout });
     this.rl.on("line", (line) => {
       let msg;
       try { msg = JSON.parse(line); } catch { return; }
+      if (msg && msg.method !== undefined && msg.id === undefined) { this.notifications.push(msg); return; }
+      if (msg && msg.method !== undefined && msg.id !== undefined) {
+        // 服务端主动请求（elicitation/create …
+        this.serverRequests.push(msg);
+        if (this.onServerRequest) { this.onServerRequest(msg, this); return; }
+        return;
+      }
       if (msg && msg.id !== undefined && this.waiters.has(msg.id)) {
         const w = this.waiters.get(msg.id);
         this.waiters.delete(msg.id);
@@ -114,6 +126,7 @@ class Mcp {
     });
     this.proc.stderr.on("data", (d) => { this.stderr += String(d); });
   }
+  respond(id, result) { this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n"); }
   request(method, params, timeoutMs = 10000) {
     return new Promise((resolve, reject) => {
       const id = ++this.id;
@@ -124,7 +137,8 @@ class Mcp {
   }
   notify(method, params) { this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n"); }
   async init() {
-    const r = await this.request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "mesh-e2e", version: "1" } });
+    const r = await this.request("initialize", { protocolVersion: "2024-11-05", capabilities: this.clientCaps, clientInfo: { name: "mesh-e2e", version: "1" } });
+    this.initResult = r.result;
     this.notify("notifications/initialized");
     return r.result;
   }
@@ -187,7 +201,7 @@ for (const e of entries) {
     try {
       const init = await c.init();
       const tools = await c.tools();
-      const need = ["mesh_run", "mesh_peers", "mesh_inbox_wait", "mesh_inbox_claim", "mesh_inbox_ack", "mesh_inbox_peek", "mesh_scan", "mesh_peer_add", "mesh_peer_remove"];
+      const need = ["mesh_run", "mesh_peers", "mesh_inbox_wait", "mesh_inbox_claim", "mesh_inbox_ack", "mesh_inbox_peek", "mesh_scan", "mesh_peer_add", "mesh_peer_remove", "mesh_profile", "mesh_sessions", "mesh_tasks"];
       const miss = need.filter((n) => !tools.includes(n));
       if (miss.length) throw new Error(`缺工具 ${miss.join(",")}（实际 ${tools.length} 个）`);
       const peers = await c.call("mesh_peers", { include_offline: true });
@@ -195,13 +209,82 @@ for (const e of entries) {
       const health = await daemonHealth();
       const agentId = envAgentId(e);
       if (!(health.agents || []).some((a) => a.agentId === agentId)) throw new Error(`daemon 里没有 ${agentId}（有 ${(health.agents || []).map((a) => a.agentId).join(",")}）`);
-      sessions.set(e.app, { client: c, agentId });
+      sessions.set(e.app, { client: c, agentId, init, tools });
       return `${agentId} · ${tools.length} tools · 对端 ${peers.peers.length} 台`;
     } catch (err) {
       c.close();
       throw err;
     }
   });
+}
+
+console.log(`\n=== 2b. 适配层（按 kind 定制 instructions/tools、能力协商、结果元数据） ===`);
+for (const e of entries) {
+  await run(`适配 [${e.app}] mesh_profile / kind 专属 instructions / 新工具 / 列表结果元数据`, async () => {
+    const s = sessions.get(e.app);
+    if (!s) return "skip";
+    const kind = e.args[e.args.indexOf("--kind") + 1];
+    const instr = String(s.init?.instructions ?? "");
+    if (!instr.includes("本 app 的适配画像")) throw new Error("instructions 缺适配画像段");
+    if (!s.tools.includes("mesh_profile") || !s.tools.includes("mesh_sessions") || !s.tools.includes("mesh_tasks")) throw new Error("缺新工具");
+    const prof = await s.client.call("mesh_profile", {});
+    if (!prof?.ok || prof.agent?.kind !== kind) throw new Error(`mesh_profile 身份不对：${JSON.stringify(prof).slice(0, 160)}`);
+    if (prof.negotiation?.elicitation !== "not-declared") throw new Error("未声明 elicitation 时 negotiation 应为 not-declared");
+    if (!prof.appCapabilities || typeof prof.appCapabilities.tools !== "boolean") throw new Error("mesh_profile 缺 appCapabilities");
+    const ses = await s.client.call("mesh_sessions", {});
+    if (!ses?.ok || !Array.isArray(ses.sessions)) throw new Error("mesh_sessions 返回格式不对");
+    const tks = await s.client.call("mesh_tasks", { limit: 3 });
+    if (!tks?.ok || !Array.isArray(tks.inbound) || !Array.isArray(tks.outbound)) throw new Error("mesh_tasks 返回格式不对");
+    // OpenCode 实测过 prompts/list 与 resources/templates/list 因缺 ttlMs/cacheScope 校验失败：
+    // 所有 list 结果都必须是 2026-07-28 形状（resultType + ttlMs + cacheScope）。
+    const pl = await s.client.request("prompts/list", {});
+    const pr = pl.result || {};
+    if (typeof pr.ttlMs !== "number" || !["public", "private"].includes(pr.cacheScope)) throw new Error("prompts/list 缺 ttlMs/cacheScope");
+    const rt = await s.client.request("resources/templates/list", {});
+    const rr = rt.result || {};
+    if (typeof rr.ttlMs !== "number" || !["public", "private"].includes(rr.cacheScope)) throw new Error("resources/templates/list 缺 ttlMs/cacheScope");
+    return `${prof.app} · tier=${prof.agent.tier} · elicitation=${prof.negotiation.elicitation}`;
+  });
+}
+
+console.log(`\n=== 2c. 交互协商（progress notifications / elicitation 确认） ===`);
+{
+  const e = entries.find((x) => x.app === "codex") || entries[0];
+  if (e) {
+    await run("progress：mesh_inbox_wait 带 _meta.progressToken 时收到 notifications/progress", async () => {
+      const c = new Mcp(e);
+      try {
+        await c.init();
+        const r = await c.request("tools/call", { name: "mesh_inbox_wait", arguments: { timeout_ms: 1200 }, _meta: { progressToken: "e2e-progress" } }, 15000);
+        if (r.error) throw new Error(r.error.message);
+        const p = c.notifications.filter((n) => n.method === "notifications/progress" && n.params?.progressToken === "e2e-progress");
+        if (!p.length) throw new Error("没收到 notifications/progress（应至少 2 条）");
+        const okMono = p.every((n, i) => i === 0 || Number(n.params.progress) > Number(p[i - 1].params.progress));
+        if (!okMono) throw new Error("progress 值不单调递增");
+        return `${p.length} 条 progress，单调递增`;
+      } finally {
+        c.close();
+      }
+    });
+    await run("elicitation：声明 elicitation 的客户端收到 elicitation/create，decline 后不派发", async () => {
+      const c = new Mcp(e, {
+        clientCaps: { elicitation: {} },
+        onServerRequest: (msg, cl) => {
+          if (msg.method === "elicitation/create") cl.respond(msg.id, { action: "decline", content: { confirm: false } });
+          else cl.respond(msg.id, {});
+        },
+      });
+      try {
+        await c.init();
+        const out = await c.call("mesh_run", { peer: "local", agent: "dsh:default", task: "e2e confirm decline（不应派发）", confirm: true }, 20000);
+        if (!c.serverRequests.some((m) => m.method === "elicitation/create")) throw new Error("没收到 elicitation/create");
+        if (out?.confirmed !== false) throw new Error(`decline 后应返回 confirmed:false，实际 ${JSON.stringify(out).slice(0, 160)}`);
+        return "收到 form elicitation，decline 即不发送";
+      } finally {
+        c.close();
+      }
+    });
+  }
 }
 
 console.log(`\n=== 3. 消息层（两两互发）===`);

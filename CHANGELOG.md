@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.5.118
+
+**按 app 画像定制 mesh 交互（8 个 agent 身份的能力审计 + 落地）**
+
+- 新增 `lib/node/agent-profiles.mjs`：8 个 kind（claude-code / codex / copilot / opencode /
+  cursor / antigravity / workbuddy / gemini）的能力画像（MCP 协商、会话、定时、政策、限制、证据）。
+  `initialize.instructions` 追加「本 app 的适配画像」；`tools/list` 的描述按 kind 补一句提示
+  （CC 的 claim 投递、Codex 的 Automations / 60s 等）。
+- 新增 3 个 MCP 工具（原 11 个不变，共 14 个）：
+  - `mesh_profile`：身份/tier + 客户端 MCP 能力协商结果 + 本 app 能力/限制/证据；
+  - `mesh_sessions`：按 thread / fromSessionId / toSessionId 归并的会话列表 + 本机 agent 的
+    sessionId 绑定 + 新建/续接/回执的用法；
+  - `mesh_tasks`：最近入站/出站任务记录（同 DSH 面板任务历史）。
+- `mesh_run` 新增 `new_session`、`no_wake`、`timeout_ms`、`confirm`：
+  - `confirm:true` 走 MCP **elicitation**（客户端声明了 elicitation 才弹表单；没声明返回
+    `needsConfirmation`，让模型回到对话里问用户）；decline 则**不发送**。
+  - 请求带 `_meta.progressToken` 时，`mesh_run` / `mesh_wait` / `mesh_inbox_wait` 发
+    `notifications/progress`（单调递增），客户端支持就能显示流式进度。
+  - `newSession` 真正透传进 task；`mesh_inbox_claim/wait` 返回补 `fromAgent/thread/receivedAt`。
+- **协议结果补全（修 OpenCode 实测 bug）**：`prompts/list` 与 `resources/templates/list`
+  缺 `ttlMs`、`cacheScope` 导致 OpenCode 校验失败；现在所有 list 结果都是
+  2026-07-28 形状（`resultType` + `ttlMs` + `cacheScope`）。serverInfo 版本改为读
+  package.json（原来写死 0.5.27）。
+- `mesh_schedule` prompt 按 kind 定制（CC 保留原专用文案；其它 app 用本 app 的会话/定时能力）。
+- **桥接/daemon 模式工作台补齐**：daemon-node 之前没传 `onWorkbench`，`mesh://workbench`
+  在桥接下是空的；现在返回 self/peers/localAgents/inbound/outbound，并给任务记录补
+  `thread/fromSessionId/toSessionId/fromAgent`；`/mesh/v1/tasks` 也返回 outbound。
+- **shim 断线重连**：daemon 断开不再 `process.exit(0)`（宿主会看到 MCP 挂掉）——指数退避
+  重连 40 次/重新拉起 daemon，断线期间 stdin 行排队、重连后按序重发；仍失败才落回
+  `--upstream` 直连。
+- 新增自测 `selftest:agentprofiles`；`e2e:agents` 增加「适配层」（profile/instructions/新工具/
+  列表元数据）与「交互协商」（progress、elicitation decline）用例。
+- 文档：新增 `docs/AGENT-MCP-CAPABILITY-MATRIX.md`（能力矩阵 + 缺口清单 + 远程面板/web GUI
+  评估 + 实测）；`docs/AGENT-MCP.md` 同步 14 工具与画像说明；`llms.txt` 同步。
+
 ## 0.5.117
 
 - **接入 WorkBuddy（腾讯桌面端 5.13.1）**：`~/.workbuddy/mcp.json` `mcpServers.mesh`

@@ -35,6 +35,31 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 里能看到 `claude-code:cli`、`codex:cli`、`copilot:cli`、`opencode:cli`、`gemini:cli`、`cursor:cli`、
 `antigravity:cli` 等；进程退出后状态变 offline，下次会话启动自动恢复。
 
+## 0.5.118：按 kind 的适配画像与交互升级
+
+完整的能力矩阵 / 缺口清单 / 远程面板与「类 DSH Web GUI」评估见
+[`docs/AGENT-MCP-CAPABILITY-MATRIX.md`](./AGENT-MCP-CAPABILITY-MATRIX.md)。
+
+- **kind 定制**（`lib/node/agent-profiles.mjs`）：8 个 kind 各自的 MCP 能力、会话/定时方式、
+  政策与限制（带证据 URL）。`initialize.instructions` 追加「本 app 的适配画像」；`tools/list`
+  描述按 kind 补提示。
+- **新工具**：`mesh_profile`（协商结果 + 画像）、`mesh_sessions`（thread/sessionId 归并 +
+  续接用法）、`mesh_tasks`（最近任务记录）。共 **14** 个 `mesh_*` 工具（原 11 个不变）。
+- **交互确认**：`mesh_run({confirm:true})` → 客户端声明了 MCP `elicitation` 就弹表单确认；
+  decline 不发送；没声明则返回 `needsConfirmation`，让模型在对话里问用户。
+- **进度**：请求带 `_meta.progressToken` 时，`mesh_run` / `mesh_wait` / `mesh_inbox_wait`
+  发 `notifications/progress`（单调递增）。
+- **会话/新建**：`mesh_run` 支持 `new_session:true`、`no_wake:true`、`timeout_ms`；
+  `mesh_inbox_claim/wait` 返回带 `fromAgent/thread/receivedAt`。
+- **协议结果补全**：`prompts/list`、`resources/templates/list` 补 `ttlMs` + `cacheScope`
+  （修 OpenCode 实测的校验失败）；serverInfo 版本不再写死 0.5.27。
+- **断线重连**：`mcp-shim` 在 daemon 断线后指数退避重连 40 次（期间 stdin 行排队重发），
+  仍失败才落回 `--upstream` 直连；不再 `process.exit(0)` 让宿主看到 MCP 挂掉。
+- **桥接下工作台不再为空**：daemon-node 传 `onWorkbench`，`mesh://workbench` 含
+  self/peers/localAgents/inbound/outbound。
+- `mesh_schedule` prompt 按 kind 定制（CC 保留原专用文案）。
+- 自测：`npm run selftest:agentprofiles`；`npm run e2e:agents` 新增 2b 适配层（8）与 2c 交互协商（2）。
+
 ## 桌面端 agent 身份（0.5.115）
 
 桌面 app 与 CLI 共用一份 MCP 配置时，`MESH_AGENT_TYPE` 统一用**桌面面**（面板看到的是桌面 app）：
@@ -74,7 +99,7 @@ MCP server 起来后会先注册到本机节点（daemon）：`http://127.0.0.1:
 - 节点没起：MCP server 不会退出，会每 5 秒重试注册（日志在 stderr）。
 - 手动验证某个 kind：
   `MESH_AGENT_TYPE=OpenCode_cli node lib/node/mcp-server.js --profile desktop --kind opencode`
-  发 `initialize` / `tools/list` 应返回 11 个 `mesh_*` 工具。
+  发 `initialize` / `tools/list` 应返回 14 个 `mesh_*` 工具（0.5.118 起：11 个基础 + `mesh_profile`/`mesh_sessions`/`mesh_tasks`）。
 
 ## 端到端测试
 
@@ -86,7 +111,7 @@ node scripts/e2e-agent-messaging.mjs --only codex,cursor --skip-messaging
 用例：
 1. 配置层 —— 每个应用配置里的 mesh 条目 command/args/kind/env；
 2. 协议层 —— 用各应用**自己配置**的 command/args/env 启动 mcp-server，`initialize`、
-   `tools/list`（应 11 个 `mesh_*` 工具）、`tools/call mesh_peers`、daemon 里出现该 agent；
+   `tools/list`（应 14 个 `mesh_*` 工具）、`tools/call mesh_peers`、daemon 里出现该 agent；
 3. 消息层 —— 7 个 agent 两两互发（A `mesh_run wait:false` → B `mesh_inbox_claim` →
    B `mesh_run(answers=…)` → A claim 收到回执），共 42 个有向对。
 
