@@ -18,7 +18,7 @@
  *
  * 用法：node scripts/setup-agent-mcp.mjs [--dry-run] [--profile desktop]
  */
-import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,12 @@ const nodeBin = existsSync(stableNode) ? stableNode : process.execPath;
 const installedServer = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh", "lib", "node", "mcp-server.js");
 const repoServer = join(here, "..", "lib", "node", "mcp-server.js");
 const server = existsSync(installedServer) ? installedServer : resolve(repoServer);
+const installedAgyBridge = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh", "lib", "node", "agy-bridge.mjs");
+const repoAgyBridge = resolve(join(here, "..", "lib", "node", "agy-bridge.mjs"));
+const agyBridge = existsSync(installedAgyBridge) ? installedAgyBridge : repoAgyBridge;
+const installedAgyPlugin = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh", "agy-plugin");
+const repoAgyPlugin = resolve(join(here, "..", "agy-plugin"));
+const agyPluginDir = existsSync(installedAgyPlugin) ? installedAgyPlugin : repoAgyPlugin;
 const baseArgs = (kind) => [server, "--profile", profile, "--kind", kind];
 
 // 桌面端优先：桌面 app 与 CLI 共用同一份 MCP 配置时，身份统一用**桌面面**（*_desktop）。
@@ -49,6 +55,17 @@ const DESKTOP_AGENT_TYPES = {
   cursor: "Cursor_desktop",
   antigravity: "Antigravity_desktop",
   workbuddy: "WorkBuddy_desktop",
+  pi: "Pi_cli",
+  qwen: "Qwen_cli",
+  kimi: "Kimi_cli",
+  codebuddy: "CodeBuddy_cli",
+  qoder: "Qoder_cli",
+  trae: "Trae_desktop",
+  zcode: "ZCode_cli",
+  kiro: "Kiro_cli",
+  cline: "Cline_desktop",
+  windsurf: "Windsurf_desktop",
+  factory: "Factory_cli",
 };
 const desktopType = (app) => DESKTOP_AGENT_TYPES[app];
 
@@ -197,8 +214,141 @@ function hasBin(name) {
     const cur = (cfg.mcpServers || {}).mesh;
     if (JSON.stringify(cur) === JSON.stringify(next)) done("antigravity", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("antigravity", "updated", file); }
+    // Plugin 形态（~/.gemini/config/plugins/mesh/）：统一收口到 Plugins 页面，并挂载右侧栏管理页（has_web_ui）。
+    // 暂时保留全局 mcp_config.json 的 `mesh` 条目，避免服务名被重命名成 `mesh_mesh` 影响现有授权。
+    // 不触碰 ~/.gemini/config/config.json —— 由用户在 Plugins 页面手动开启。
+    if (existsSync(agyBridge) && existsSync(agyPluginDir)) {
+      const targetRoot = join(HOME, ".gemini", "config", "plugins", "mesh");
+      const files = ["plugin.json", join("rules", "AGENTS.md"), join("assets", "logo.svg")];
+      let pluginChanged = false;
+      for (const rel of files) {
+        const src = join(agyPluginDir, rel);
+        const dst = join(targetRoot, rel);
+        if (!existsSync(src)) continue;
+        const srcText = readFileSync(src, "utf8");
+        const curText = existsSync(dst) ? readFileSync(dst, "utf8") : null;
+        if (srcText !== curText) {
+          pluginChanged = true;
+          if (!DRY) { mkdirSync(dirname(dst), { recursive: true }); writeFileSync(dst, srcText); }
+        }
+      }
+      const sidecarFile = join(targetRoot, "sidecars", "mesh-agy-bridge", "sidecar.json");
+      const nextSidecar = {
+        display_name: "Mesh",
+        description: "Live push UDS bridge between Antigravity desktop and local mesh daemon-node, plus read-only management UI.",
+        command: nodeBin,
+        args: [agyBridge, "--profile", profile, "--surface", "desktop"],
+        restart_policy: "always",
+        has_web_ui: true,
+        ui_config: {
+          display_name: "Mesh",
+          views: [
+            { entrypoint: "SIDECAR_UI_ENTRYPOINT_AUX_PANE", path: "/", title: "Mesh" },
+          ],
+        },
+        env: { DSH_HOME: join(HOME, ".dsh") },
+        agent_permissions: {
+          access_grants: [
+            "mcp(mesh/mesh_run)",
+            "mcp(mesh/mesh_peers)",
+            "mcp(mesh/mesh_inbox_peek)",
+            "mcp(mesh/mesh_inbox_claim)",
+            "mcp(mesh/mesh_inbox_ack)",
+          ],
+        },
+      };
+      const curSidecar = readJson(sidecarFile);
+      if (JSON.stringify(curSidecar) !== JSON.stringify(nextSidecar)) {
+        pluginChanged = true;
+        writeJson(sidecarFile, nextSidecar);
+      }
+      // 迁移清理旧的独立 sidecar 目录，避免 Automations 和 Plugins 重复出现。
+      const legacySidecarDir = join(HOME, ".gemini", "config", "sidecars", "mesh-agy-bridge");
+      if (existsSync(legacySidecarDir)) {
+        pluginChanged = true;
+        if (!DRY) rmSync(legacySidecarDir, { recursive: true, force: true });
+      }
+      done("agy-plugin", pluginChanged ? "updated" : "unchanged", targetRoot);
+    }
   } else done("antigravity", "skipped", "未安装");
 }
+
+// ── 通用检测：仅在对应 app/CLI 已安装时才写入配置（不给未装的 app 造脏目录）──
+function hasCmd(cmd) {
+  const r = spawnSync("sh", ["-c", `command -v ${cmd}`], { stdio: "ignore" });
+  return r.status === 0;
+}
+function wireJsonMcp({ name, file, detect, serverKey = "mcpServers", extra = {} }) {
+  if (!detect()) { done(name, "skipped", "未安装"); return; }
+  const cfg = readJson(file);
+  const next = { command: nodeBin, args: baseArgs(name), env: { MESH_AGENT_TYPE: desktopType(name) }, ...extra };
+  const bucket = (cfg[serverKey] ||= {});
+  const cur = bucket.mesh;
+  if (JSON.stringify(cur) === JSON.stringify(next)) done(name, "unchanged", file);
+  else { bucket.mesh = next; writeJson(file, cfg); done(name, "updated", file); }
+}
+
+// pi（本机已装：~/.pi/agent/mcp.json）
+wireJsonMcp({
+  name: "pi",
+  file: join(HOME, ".pi", "agent", "mcp.json"),
+  detect: () => hasCmd("pi") || existsSync(join(HOME, ".pi", "agent")),
+});
+// 国内主流 CLI / IDE
+wireJsonMcp({
+  name: "qwen",
+  file: join(HOME, ".qwen", "settings.json"),
+  detect: () => hasCmd("qwen") || existsSync(join(HOME, ".qwen")),
+});
+wireJsonMcp({
+  name: "kimi",
+  file: existsSync(join(HOME, ".kimi-code")) || !existsSync(join(HOME, ".kimi"))
+    ? join(HOME, ".kimi-code", "mcp.json")
+    : join(HOME, ".kimi", "mcp.json"),
+  detect: () => hasCmd("kimi") || existsSync(join(HOME, ".kimi-code")) || existsSync(join(HOME, ".kimi")),
+});
+wireJsonMcp({
+  name: "codebuddy",
+  file: join(HOME, ".codebuddy", "mcp.json"),
+  // 注意：WorkBuddy.app 也会创建 ~/.codebuddy/（含 .settings.json.workbuddy.lock），不能仅靠目录判装。
+  detect: () => hasCmd("codebuddy") || hasCmd("codebuddy-acp-server"),
+});
+wireJsonMcp({
+  name: "qoder",
+  file: join(HOME, ".qoder", "settings.json"),
+  detect: () => hasCmd("qodercli") || hasCmd("qoder") || existsSync(join(HOME, ".qoder")),
+});
+wireJsonMcp({
+  name: "trae",
+  file: join(HOME, ".trae", "mcp.json"),
+  detect: () => existsSync("/Applications/Trae.app") || existsSync(join(HOME, ".trae")),
+});
+wireJsonMcp({
+  name: "zcode",
+  file: join(HOME, ".zcode", "cli", "config.json"),
+  detect: () => hasCmd("zcode") || existsSync(join(HOME, ".zcode")),
+});
+// 海外主流 CLI / IDE
+wireJsonMcp({
+  name: "kiro",
+  file: join(HOME, ".kiro", "settings", "mcp.json"),
+  detect: () => hasCmd("kiro-cli") || existsSync("/Applications/Kiro.app") || existsSync(join(HOME, ".kiro")),
+});
+wireJsonMcp({
+  name: "cline",
+  file: join(HOME, ".cline", "data", "settings", "cline_mcp_settings.json"),
+  detect: () => hasCmd("cline") || existsSync(join(HOME, ".cline")),
+});
+wireJsonMcp({
+  name: "windsurf",
+  file: join(HOME, ".codeium", "windsurf", "mcp_config.json"),
+  detect: () => existsSync("/Applications/Windsurf.app") || existsSync(join(HOME, ".codeium", "windsurf")),
+});
+wireJsonMcp({
+  name: "factory",
+  file: join(HOME, ".factory", "mcp.json"),
+  detect: () => hasCmd("droid") || existsSync(join(HOME, ".factory")),
+});
 
 // 给「桌面端存在感」守护进程的名单：app → MESH_AGENT_TYPE（与配置里的一致，桌面面优先）
 const apps = report.filter((r) => r.status !== "skipped" && desktopType(r.app)).map((r) => ({ kind: r.app, agentType: desktopType(r.app) }));

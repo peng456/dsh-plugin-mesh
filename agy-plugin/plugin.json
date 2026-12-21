@@ -1,0 +1,12 @@
+{
+  "name": "mesh",
+  "displayName": "Mesh",
+  "version": "0.5.118",
+  "description": "LAN/tailnet multi-agent mesh for Antigravity: live push bridge via Sidecar + agentapi, node/agent status panel, and cross-device task dispatch rules.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "查看当前 mesh 节点和各 agent 的在线/双工状态",
+    "探测本机已安装的桌面端和 CLI agent 及接入方式",
+    "把任务派给局域网里指定的机器并等待回执"
+  ]
+}
