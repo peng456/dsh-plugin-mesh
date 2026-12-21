@@ -9222,12 +9222,17 @@ window.__ModuleLoader__.load({
       const agentRows = (filter) => {
         const rows = [];
         for (const a of localAgents) {
+          const sv = agentStateView(a);
           rows.push({
             key: `local:${a.agentId}`,
             label: a.label || a.kind || a.agentId,
             machine: selfName,
             agentId: a.agentId,
             status: a.status,
+            presence: a.presence || "",
+            delivery: a.delivery || "",
+            stateView: sv,
+            realtime: a.delivery === "push" || a.delivery === "hook",
             // 本机 agent 也要按心跳判在线：注册过 ≠ 进程还活着。
             online: a.status !== "offline",
             local: true,
@@ -9237,12 +9242,17 @@ window.__ModuleLoader__.load({
           const ags = (Array.isArray(p.agents) ? p.agents : []).filter((a) => a && a.agentId);
           if (ags.length) {
             for (const a of ags) {
+              const sv = p.online ? agentStateView(a) : { dot: "idle", label: "离线", title: "所属节点离线" };
               rows.push({
                 key: `${p.id}:${a.agentId}`,
                 label: a.label || a.kind || a.agentId,
                 machine: p.machine,
                 agentId: a.agentId,
                 status: a.status,
+                presence: a.presence || "",
+                delivery: a.delivery || "",
+                stateView: sv,
+                realtime: !!p.online && (a.delivery === "push" || a.delivery === "hook"),
                 online: !!p.online,
                 local: false,
                 peer: p,
@@ -9255,6 +9265,8 @@ window.__ModuleLoader__.load({
               machine: p.machine,
               agentId: "",
               status: "",
+              stateView: { dot: p.online ? "ok" : "idle", label: p.online ? "在线" : "离线", title: p.online ? "旧版节点默认 agent" : "节点离线" },
+              realtime: false,
               online: !!p.online,
               local: false,
               legacy: true,
@@ -9262,11 +9274,11 @@ window.__ModuleLoader__.load({
             });
           }
         }
-        // 主页 agent list：**在线的优先**（其次本机在前、机器名/agentId 稳定排序）。
-        // 之前保持"本机在前、远端在后"的自然顺序，离线的 CC 会把在线的远端 agent 挤到 5 条之外。
+        // 主页 agent list：在线优先，其次实时可唤醒（push/hook）优先，再本机优先、名字稳定排序。
         rows.sort(
           (a, b) =>
             Number(b.online) - Number(a.online) ||
+            Number(b.realtime) - Number(a.realtime) ||
             Number(b.local) - Number(a.local) ||
             String(a.machine || "").localeCompare(String(b.machine || "")) ||
             String(a.agentId || "").localeCompare(String(b.agentId || "")),
@@ -9279,22 +9291,24 @@ window.__ModuleLoader__.load({
         if (!rows.length) {
           return h("p", { className: "mesh-card-text" }, "还没有发现 agent。本机 CC / Codex 启动后会自动出现；远端装上新版也会上报。");
         }
-        return rows.slice(0, 5).map((r) =>
-          h(
+        return rows.slice(0, 5).map((r) => {
+          const sv = r.stateView || { dot: r.online ? "ok" : "idle", label: r.online ? "在线" : "离线", title: "" };
+          const metaText = r.local
+            ? `本机 · ${sv.label}`
+            : r.legacy
+              ? "默认 agent"
+              : `${r.machine}${r.agentId ? ` · ${r.agentId}` : ""} · ${sv.label}`;
+          return h(
             "div",
-            { key: r.key, className: "mesh-mini-row", "data-mesh-agent": r.agentId || "" },
-            h(Dot, { kind: r.online ? "ok" : "idle" }),
+            { key: r.key, className: "mesh-mini-row", "data-mesh-agent": r.agentId || "", title: sv.title },
+            h(Dot, { kind: sv.dot }),
             h("span", { className: "mesh-mini-name" }, r.label),
-            h(
-              "span",
-              { className: "mesh-mini-meta" },
-              r.local ? (r.online ? "本机" : "本机 · 离线") : r.legacy ? "默认 agent" : `${r.machine}${r.agentId ? ` · ${r.agentId}` : ""}`,
-            ),
+            h("span", { className: "mesh-mini-meta" }, metaText),
             !r.local && r.peer && onForget
               ? h(ForgetPeerButton, { peer: r.peer, onForget, busy: forgetBusy === r.peer.id, variant: "mini" })
               : null,
-          ),
-        );
+          );
+        });
       };
 
       const miniPeers = (filter) => {
