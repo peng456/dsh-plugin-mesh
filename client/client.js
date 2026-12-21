@@ -3669,6 +3669,31 @@ window.__ModuleLoader__.load({
      * 本机 agent 列表：同一节点下的 DSH / CC / Codex，彼此可见、可互发（免审批）。
      * 只在「本机」设备详情里显示。
      */
+    /** 诚实区分「实时可唤醒」与「仅收件箱待命」（兼容旧版未上报 delivery/presence 的节点）。 */
+    function agentStateView(a) {
+      if (!a || a.status === "offline" || a.presence === "offline") {
+        return { dot: "idle", label: "离线", title: "无心跳或已离线" };
+      }
+      if (a.status === "busy") {
+        return { dot: "warn", label: "忙", title: "正在执行任务，新消息将排队" };
+      }
+      if (a.delivery === "push" || a.delivery === "hook") {
+        return {
+          dot: "ok",
+          label: "实时",
+          title: a.delivery === "push" ? "全双工长连接（push），可立即唤醒回复" : "hook 通道，可唤醒回复",
+        };
+      }
+      if (a.delivery === "poll" || a.presence === "standby") {
+        return {
+          dot: "idle",
+          label: "待命",
+          title: "半双工收件箱（poll）：不能即时回复，需对方主动拉取或定时处理",
+        };
+      }
+      return { dot: "ok", label: "空闲", title: "在线（旧版节点未上报实时通道）" };
+    }
+
     function LocalAgentsSection({ agents }) {
       const list = Array.isArray(agents) ? agents.filter((a) => a && a.agentId) : [];
       return h(
@@ -3684,20 +3709,21 @@ window.__ModuleLoader__.load({
           ? h(
               "div",
               { className: "mesh-agent-list" },
-              list.map((a) =>
-                h(
+              list.map((a) => {
+                const sv = agentStateView(a);
+                return h(
                   "div",
                   { key: a.agentId, className: "mesh-agent-row", "data-mesh-agent": a.agentId },
                   h("span", { className: "mesh-agent-label" }, a.label || a.kind || a.agentId),
                   h("span", { className: "mesh-agent-id" }, a.agentId),
                   h(
                     "span",
-                    { className: "mesh-agent-status" },
-                    h(Dot, { kind: a.status === "busy" ? "warn" : a.status === "offline" ? "idle" : "ok" }),
-                    a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲",
+                    { className: "mesh-agent-status", title: sv.title },
+                    h(Dot, { kind: sv.dot }),
+                    sv.label,
                   ),
-                ),
-              ),
+                );
+              }),
             )
           : h("p", { className: "mesh-p" }, "还没有其他 agent 注册到这个节点。CC / Codex 启动后会自动注册。"),
         h("p", { className: "mesh-p mesh-note" }, "本机互发不需要审批；派活时 peer 写 local，agent 写上面的 agentId。"),
@@ -4170,7 +4196,7 @@ window.__ModuleLoader__.load({
         if (node.agent) {
           if (node.agent.kind) lines.push(["类型", node.agent.kind]);
           if (node.agent.agentId) lines.push(["agentId", node.agent.agentId]);
-          lines.push(["状态", node.agent.status === "busy" ? "忙" : node.agent.status === "offline" ? "离线" : "空闲"]);
+          lines.push(["状态", agentStateView(node.agent).label]);
         }
         legacy = node.legacy === true;
       }
@@ -4197,7 +4223,7 @@ window.__ModuleLoader__.load({
                   h("span", { className: cls("mesh-topo-info-dot", "is-agent", a.status === "offline" && "is-off") }),
                   h("span", { className: "mesh-topo-agent-name" }, a.label || a.kind || a.agentId),
                   h("span", { className: "mesh-topo-agent-id" }, a.agentId),
-                  h("span", { className: "mesh-topo-agent-status" }, a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲"),
+                  h("span", { className: "mesh-topo-agent-status", title: agentStateView(a).title }, agentStateView(a).label),
                 ),
               )
             : h("p", { className: "mesh-topo-empty" }, legacy ? "对端版本较旧，没有上报 agent；派活会交给它的默认 agent。" : "这个节点上还没有注册 agent。"),
@@ -4555,7 +4581,7 @@ window.__ModuleLoader__.load({
                         }
                       },
                       style: { animationDelay: `${Math.min(i, 8) * 28}ms` },
-                      "aria-label": `本机 agent ${a.label || a.kind}（${a.agentId}），${a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲"}`,
+                      "aria-label": `本机 agent ${a.label || a.kind}（${a.agentId}），${agentStateView(a).label}`,
                     },
                     h("span", { className: "mesh-avatar mesh-avatar--agent" }, initial(a.label || a.kind || "A")),
                     h(
@@ -4566,9 +4592,9 @@ window.__ModuleLoader__.load({
                     ),
                     h(
                       "span",
-                      { className: "mesh-row-side" },
-                      h(Dot, { kind: a.status === "busy" ? "warn" : a.status === "offline" ? "idle" : "ok" }),
-                      h("span", { className: "mesh-approval-label" }, a.status === "busy" ? "忙" : a.status === "offline" ? "离线" : "空闲"),
+                      { className: "mesh-row-side", title: agentStateView(a).title },
+                      h(Dot, { kind: agentStateView(a).dot }),
+                      h("span", { className: "mesh-approval-label" }, agentStateView(a).label),
                     ),
                   ),
                 ),
