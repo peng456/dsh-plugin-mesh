@@ -174,6 +174,12 @@ function taskRow(t) {
 
 export default plugin.defineWindow((ctx) => {
   const Layout = ctx.GetService("Layout");
+  let Server = null;
+  try { Server = ctx.GetService("Server"); } catch { /* ignore */ }
+  let Net = null;
+  try { Net = ctx.GetService("Network"); } catch { /* ignore */ }
+  let Http = null;
+  try { Http = ctx.GetService("Http"); } catch { /* ignore */ }
 
   let tab = "home"; // home | agents | tasks
   let data = null;
@@ -189,17 +195,42 @@ export default plugin.defineWindow((ctx) => {
     try { if (lastView && typeof lastView.Invalidate === "function") lastView.Invalidate(); } catch { /* ignore */ }
   };
 
+  async function doFetchJson(url) {
+    if (typeof ctx.fetch === "function") {
+      const r = await ctx.fetch(url);
+      if (r && typeof r.json === "function") { if (r.ok === false) throw new Error(`HTTP ${r.status}`); return await r.json(); }
+      return typeof r === "string" ? JSON.parse(r) : r;
+    }
+    if (typeof ctx.Fetch === "function") {
+      const r = await ctx.Fetch(url);
+      if (r && typeof r.json === "function") { if (r.ok === false) throw new Error(`HTTP ${r.status}`); return await r.json(); }
+      return typeof r === "string" ? JSON.parse(r) : r;
+    }
+    if (Http && typeof Http.Get === "function") {
+      const r = await Http.Get(url);
+      return typeof r === "string" ? JSON.parse(r) : r;
+    }
+    if (Net && typeof Net.Fetch === "function") {
+      const r = await Net.Fetch(url);
+      if (r && typeof r.json === "function") { if (r.ok === false) throw new Error(`HTTP ${r.status}`); return await r.json(); }
+      return typeof r === "string" ? JSON.parse(r) : r;
+    }
+    if (typeof fetch === "function") {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    }
+    const ctxKeys = Object.keys(ctx || {}).join(",");
+    const srvKeys = Server ? Object.keys(Server).join(",") : "(no Server)";
+    throw new Error(`无 HTTP API | ctx=[${ctxKeys}] | Server=[${srvKeys}]`);
+  }
+
   async function refresh() {
     if (loading) return;
     loading = true;
     bump();
     try {
-      if (typeof fetch !== "function") {
-        throw new Error("当前运行环境不支持 fetch（需通过 server 代理）");
-      }
-      const res = await fetch(MESH_DATA_URL);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      data = await res.json();
+      data = await doFetchJson(MESH_DATA_URL);
       error = "";
     } catch (err) {
       error = String((err && err.message) || err || "未知连接错误");
