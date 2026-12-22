@@ -6953,7 +6953,32 @@ window.__ModuleLoader__.load({
       const [value, setValue] = react.useState("");
       const [busy, setBusy] = react.useState("");
       const [scanRange, setScanRange] = react.useState("");
+      const [savedRanges, setSavedRanges] = react.useState([]);
       const [scanBusy, setScanBusy] = react.useState(false);
+
+      react.useEffect(() => {
+        let alive = true;
+        api("/scan-ranges", { action: "get" })
+          .then((r) => {
+            if (!alive || !r || !r.ok || !Array.isArray(r.ranges)) return;
+            setSavedRanges(r.ranges);
+          })
+          .catch(() => {});
+        return () => { alive = false; };
+      }, []);
+
+      const removeScanRange = async (cidr) => {
+        const next = savedRanges.filter((x) => x !== cidr);
+        try {
+          const r = await api("/scan-ranges", { ranges: next });
+          if (r && r.ok && Array.isArray(r.ranges)) {
+            setSavedRanges(r.ranges);
+            push("success", r.ranges.length ? `已移除网段 ${cidr}` : "已清空自定义网段，恢复自动扫描");
+          }
+        } catch (e) {
+          push("error", `移除失败：${String((e && e.message) || e)}`);
+        }
+      };
 
       const scanSubnet = async () => {
         if (scanBusy) return;
@@ -6961,7 +6986,9 @@ window.__ModuleLoader__.load({
         try {
           const r = await api("/scan", scanRange.trim() ? { range: scanRange.trim() } : {});
           if (r && r.ok) {
-            push("success", `扫描完成：发现 ${r.found ?? 0} 台（探测 ${r.scanned ?? "?"} 个地址${scanRange.trim() ? "，网段 " + scanRange.trim() : ""}）`);
+            if (Array.isArray(r.ranges)) setSavedRanges(r.ranges);
+            push("success", `扫描完成：发现 ${r.found ?? 0} 台（探测 ${r.scanned ?? "?"} 个地址${r.range ? "，已保存网段 " + r.range : ""}）`);
+            if (scanRange.trim()) setScanRange("");
             await reload();
           } else {
             push("error", `扫描失败：${apiErr(r)}`);
@@ -7053,7 +7080,7 @@ window.__ModuleLoader__.load({
           h("input", {
             className: "mesh-input",
             value: scanRange,
-            placeholder: "网段 CIDR，如 192.168.1.0/24（留空=自动网段）",
+            placeholder: "多个网段用逗号分隔，如 192.168.1.0/24, 10.0.0.0/24（留空=自动）",
             "aria-label": "扫描网段",
             onChange: (e) => setScanRange(e.target.value),
             onKeyDown: (e) => {
@@ -7066,6 +7093,29 @@ window.__ModuleLoader__.load({
             "扫描网段",
           ),
         ),
+        savedRanges.length
+          ? h(
+              "div",
+              { className: "mesh-agent-roles", style: { marginTop: 8 } },
+              savedRanges.map((cidr) =>
+                h(
+                  "span",
+                  { key: cidr, className: "mesh-role-chip", style: { gap: 4 } },
+                  cidr,
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      "aria-label": `移除 ${cidr}`,
+                      style: { border: 0, background: "transparent", color: "inherit", cursor: "pointer", padding: 0, lineHeight: 1 },
+                      onClick: () => removeScanRange(cidr),
+                    },
+                    "×",
+                  ),
+                ),
+              ),
+            )
+          : null,
         list.length === 0
           ? h("p", { className: "mesh-hint", style: { marginTop: 10 } }, "还没有手动对端。")
           : h(
