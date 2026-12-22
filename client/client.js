@@ -1134,6 +1134,30 @@ window.__ModuleLoader__.load({
   font-size: 11px; color: var(--mesh-muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.mesh-agent-roles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.mesh-role-chip {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 500;
+  color: var(--mesh-muted);
+  background: var(--mesh-surface);
+  border: 1px solid var(--mesh-line);
+}
+.mesh-role-btn {
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; cursor: pointer;
+  color: var(--mesh-muted);
+  background: var(--mesh-surface);
+  border: 1px solid var(--mesh-line-2);
+  transition: all 120ms ease;
+}
+.mesh-role-btn:hover { color: var(--mesh-fg); border-color: var(--mesh-fg); }
+.mesh-role-btn.is-on {
+  color: var(--mesh-accent);
+  border-color: var(--mesh-accent);
+  background: color-mix(in srgb, var(--mesh-accent) 10%, transparent);
+  font-weight: 600;
+}
 .mesh-agent-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--mesh-muted); flex: 0 0 auto; }
 .mesh-agent-editbtn {
   border: 0; background: transparent; color: var(--mesh-muted);
@@ -3808,29 +3832,37 @@ window.__ModuleLoader__.load({
       return { dot: "ok", label: "空闲", title: "在线（旧版节点未上报实时通道）" };
     }
 
+    const ROLE_PRESETS = ["前端", "后端", "审查", "调研", "运维", "文档", "测试", "设计"];
+
     function LocalAgentsSection({ agents, push, reload }) {
       const list = Array.isArray(agents) ? agents.filter((a) => a && a.agentId) : [];
       const [editingId, setEditingId] = react.useState("");
       const [labelDraft, setLabelDraft] = react.useState("");
+      const [rolesDraft, setRolesDraft] = react.useState([]);
       const [noteDraft, setNoteDraft] = react.useState("");
       const [saving, setSaving] = react.useState(false);
 
       const startEdit = (a) => {
         setEditingId(a.agentId);
         setLabelDraft(a.label || a.defaultLabel || a.kind || "");
+        setRolesDraft(Array.isArray(a.roles) ? [...a.roles] : []);
         setNoteDraft(a.note || "");
       };
 
-      const saveAlias = async (agentId, label, note) => {
+      const toggleRole = (tag) => {
+        setRolesDraft((cur) => (cur.includes(tag) ? cur.filter((t) => t !== tag) : cur.length >= 6 ? cur : [...cur, tag]));
+      };
+
+      const saveAlias = async (agentId, label, roles, note) => {
         setSaving(true);
         try {
-          const r = await api("/agent-alias", { agentId, label, note });
+          const r = await api("/agent-alias", { agentId, label, roles, note });
           if (!r || r.ok === false) {
             push?.("err", (r && r.error) || "保存 agent 名字失败");
             return;
           }
           setEditingId("");
-          push?.("ok", label || note ? "已更新 agent 名称" : "已恢复默认名称");
+          push?.("ok", label || note || (roles && roles.length) ? "已更新 agent 卡片" : "已恢复默认名称");
           await reload?.();
         } catch (err) {
           push?.("err", String((err && err.message) || err));
@@ -3855,6 +3887,7 @@ window.__ModuleLoader__.load({
               list.map((a) => {
                 const sv = agentStateView(a);
                 const isEditing = editingId === a.agentId;
+                const roles = Array.isArray(a.roles) ? a.roles : [];
                 return h(
                   "div",
                   { key: a.agentId, className: "mesh-agent-item", "data-mesh-agent": a.agentId },
@@ -3870,6 +3903,9 @@ window.__ModuleLoader__.load({
                         h("span", { className: "mesh-agent-label" }, a.label || a.kind || a.agentId),
                         h("span", { className: "mesh-agent-id" }, a.agentId),
                       ),
+                      roles.length
+                        ? h("div", { className: "mesh-agent-roles" }, roles.map((t) => h("span", { key: t, className: "mesh-role-chip" }, t)))
+                        : null,
                       a.note ? h("span", { className: "mesh-agent-note" }, a.note) : null,
                     ),
                     h(
@@ -3898,23 +3934,39 @@ window.__ModuleLoader__.load({
                           placeholder: `显示名（默认：${a.defaultLabel || a.kind || a.agentId}）`,
                           onChange: (e) => setLabelDraft(e.target.value),
                         }),
+                        h(
+                          "div",
+                          { className: "mesh-agent-roles" },
+                          ROLE_PRESETS.map((tag) =>
+                            h(
+                              "button",
+                              {
+                                key: tag,
+                                type: "button",
+                                className: cls("mesh-role-btn", rolesDraft.includes(tag) && "is-on"),
+                                onClick: () => toggleRole(tag),
+                              },
+                              tag,
+                            ),
+                          ),
+                        ),
                         h("input", {
                           value: noteDraft,
                           maxLength: 120,
-                          placeholder: "简短备注（可选，给 LLM 选人参考，如：擅长前端与代码审查）",
+                          placeholder: "简短备注（可选，给 LLM 选人参考，如：擅长重构与单测）",
                           onChange: (e) => setNoteDraft(e.target.value),
                         }),
                         h(
                           "div",
                           { className: "mesh-agent-edit-actions" },
-                          a.defaultLabel || a.note
+                          a.defaultLabel || a.note || roles.length
                             ? h(
                                 Button,
                                 {
                                   variant: "ghost",
                                   size: "sm",
                                   disabled: saving,
-                                  onClick: () => saveAlias(a.agentId, "", ""),
+                                  onClick: () => saveAlias(a.agentId, "", [], ""),
                                 },
                                 "恢复默认",
                               )
@@ -3926,7 +3978,7 @@ window.__ModuleLoader__.load({
                               variant: "primary",
                               size: "sm",
                               disabled: saving,
-                              onClick: () => saveAlias(a.agentId, labelDraft, noteDraft),
+                              onClick: () => saveAlias(a.agentId, labelDraft, rolesDraft, noteDraft),
                             },
                             saving ? "保存中…" : "保存",
                           ),
@@ -3937,7 +3989,7 @@ window.__ModuleLoader__.load({
               }),
             )
           : h("p", { className: "mesh-p" }, "还没有其他 agent 注册到这个节点。CC / Codex 启动后会自动注册。"),
-        h("p", { className: "mesh-p mesh-note" }, "自定义名字与备注只影响显示和 LLM 选人，不改变 agentId 路由。"),
+        h("p", { className: "mesh-p mesh-note" }, "自定义名字、短标签与备注供 LLM 自动选人参考，不改变 agentId 路由。"),
       );
     }
 
