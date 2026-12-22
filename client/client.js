@@ -1113,18 +1113,43 @@ window.__ModuleLoader__.load({
 
 /* 本机 agent 列表（设备详情 · 本机） */
 .mesh-agent-list { display: flex; flex-direction: column; gap: 6px; }
-.mesh-agent-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px; border-radius: 8px;
+.mesh-agent-item {
+  border-radius: 8px;
   background: var(--mesh-surface-2, transparent);
   border: 1px solid color-mix(in srgb, var(--mesh-fg) 10%, transparent);
+  overflow: hidden;
 }
-.mesh-agent-label { font-size: 12.5px; font-weight: 600; }
+.mesh-agent-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px;
+}
+.mesh-agent-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.mesh-agent-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mesh-agent-label { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .mesh-agent-id {
   font-size: 11px; color: var(--mesh-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
 }
-.mesh-agent-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--mesh-muted); }
+.mesh-agent-note {
+  font-size: 11px; color: var(--mesh-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mesh-agent-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--mesh-muted); flex: 0 0 auto; }
+.mesh-agent-editbtn {
+  border: 0; background: transparent; color: var(--mesh-muted);
+  font-size: 11px; padding: 2px 6px; border-radius: 6px; cursor: pointer; flex: 0 0 auto;
+}
+.mesh-agent-editbtn:hover { color: var(--mesh-fg); background: color-mix(in srgb, var(--mesh-fg) 6%, transparent); }
+.mesh-agent-edit {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 10px 10px; border-top: 1px solid var(--mesh-line);
+}
+.mesh-agent-edit input {
+  width: 100%; height: 30px; padding: 0 8px; border-radius: 7px;
+  border: 1px solid var(--mesh-line-2); background: var(--mesh-surface);
+  color: var(--mesh-fg); font-size: 12px;
+}
+.mesh-agent-edit-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
 /* 列表里的本机 agent 行：缩进表示从属于本机节点 */
 .mesh-row--agent { padding-left: 30px; }
 .mesh-avatar--agent { width: 22px; height: 22px; font-size: 10px; opacity: 0.85; }
@@ -3753,6 +3778,13 @@ window.__ModuleLoader__.load({
      */
     /** 诚实区分「实时可唤醒」与「仅收件箱待命」（兼容旧版未上报 delivery/presence 的节点）。 */
     function agentStateView(a) {
+      if (a && a.healthView && a.healthView.label) {
+        return {
+          dot: a.healthView.dot || "idle",
+          label: a.healthView.label,
+          title: a.healthView.reason || a.healthView.label,
+        };
+      }
       if (!a || a.status === "offline" || a.presence === "offline") {
         return { dot: "idle", label: "离线", title: "无心跳或已离线" };
       }
@@ -3776,8 +3808,37 @@ window.__ModuleLoader__.load({
       return { dot: "ok", label: "空闲", title: "在线（旧版节点未上报实时通道）" };
     }
 
-    function LocalAgentsSection({ agents }) {
+    function LocalAgentsSection({ agents, push, reload }) {
       const list = Array.isArray(agents) ? agents.filter((a) => a && a.agentId) : [];
+      const [editingId, setEditingId] = react.useState("");
+      const [labelDraft, setLabelDraft] = react.useState("");
+      const [noteDraft, setNoteDraft] = react.useState("");
+      const [saving, setSaving] = react.useState(false);
+
+      const startEdit = (a) => {
+        setEditingId(a.agentId);
+        setLabelDraft(a.label || a.defaultLabel || a.kind || "");
+        setNoteDraft(a.note || "");
+      };
+
+      const saveAlias = async (agentId, label, note) => {
+        setSaving(true);
+        try {
+          const r = await api("/agent-alias", { agentId, label, note });
+          if (!r || r.ok === false) {
+            push?.("err", (r && r.error) || "保存 agent 名字失败");
+            return;
+          }
+          setEditingId("");
+          push?.("ok", label || note ? "已更新 agent 名称" : "已恢复默认名称");
+          await reload?.();
+        } catch (err) {
+          push?.("err", String((err && err.message) || err));
+        } finally {
+          setSaving(false);
+        }
+      };
+
       return h(
         "section",
         { className: "mesh-section" },
@@ -3785,7 +3846,7 @@ window.__ModuleLoader__.load({
           "div",
           { className: "mesh-section-head" },
           h("span", { className: "mesh-section-title" }, "本机 agent"),
-          h("span", { className: "mesh-section-note" }, "彼此可见 · 免确认互发"),
+          h("span", { className: "mesh-section-note" }, "彼此可见 · 免确认互发 · 可改名"),
         ),
         list.length
           ? h(
@@ -3793,22 +3854,90 @@ window.__ModuleLoader__.load({
               { className: "mesh-agent-list" },
               list.map((a) => {
                 const sv = agentStateView(a);
+                const isEditing = editingId === a.agentId;
                 return h(
                   "div",
-                  { key: a.agentId, className: "mesh-agent-row", "data-mesh-agent": a.agentId },
-                  h("span", { className: "mesh-agent-label" }, a.label || a.kind || a.agentId),
-                  h("span", { className: "mesh-agent-id" }, a.agentId),
+                  { key: a.agentId, className: "mesh-agent-item", "data-mesh-agent": a.agentId },
                   h(
-                    "span",
-                    { className: "mesh-agent-status", title: sv.title },
-                    h(Dot, { kind: sv.dot }),
-                    sv.label,
+                    "div",
+                    { className: "mesh-agent-row" },
+                    h(
+                      "div",
+                      { className: "mesh-agent-meta" },
+                      h(
+                        "div",
+                        { className: "mesh-agent-head" },
+                        h("span", { className: "mesh-agent-label" }, a.label || a.kind || a.agentId),
+                        h("span", { className: "mesh-agent-id" }, a.agentId),
+                      ),
+                      a.note ? h("span", { className: "mesh-agent-note" }, a.note) : null,
+                    ),
+                    h(
+                      "span",
+                      { className: "mesh-agent-status", title: sv.title },
+                      h(Dot, { kind: sv.dot }),
+                      sv.label,
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "mesh-agent-editbtn",
+                        onClick: () => (isEditing ? setEditingId("") : startEdit(a)),
+                      },
+                      isEditing ? "收起" : "改名",
+                    ),
                   ),
+                  isEditing
+                    ? h(
+                        "div",
+                        { className: "mesh-agent-edit" },
+                        h("input", {
+                          value: labelDraft,
+                          maxLength: 40,
+                          placeholder: `显示名（默认：${a.defaultLabel || a.kind || a.agentId}）`,
+                          onChange: (e) => setLabelDraft(e.target.value),
+                        }),
+                        h("input", {
+                          value: noteDraft,
+                          maxLength: 120,
+                          placeholder: "简短备注（可选，给 LLM 选人参考，如：擅长前端与代码审查）",
+                          onChange: (e) => setNoteDraft(e.target.value),
+                        }),
+                        h(
+                          "div",
+                          { className: "mesh-agent-edit-actions" },
+                          a.defaultLabel || a.note
+                            ? h(
+                                Button,
+                                {
+                                  variant: "ghost",
+                                  size: "sm",
+                                  disabled: saving,
+                                  onClick: () => saveAlias(a.agentId, "", ""),
+                                },
+                                "恢复默认",
+                              )
+                            : null,
+                          h(Button, { variant: "ghost", size: "sm", disabled: saving, onClick: () => setEditingId("") }, "取消"),
+                          h(
+                            Button,
+                            {
+                              variant: "primary",
+                              size: "sm",
+                              disabled: saving,
+                              onClick: () => saveAlias(a.agentId, labelDraft, noteDraft),
+                            },
+                            saving ? "保存中…" : "保存",
+                          ),
+                        ),
+                      )
+                    : null,
                 );
               }),
             )
           : h("p", { className: "mesh-p" }, "还没有其他 agent 注册到这个节点。CC / Codex 启动后会自动注册。"),
-        h("p", { className: "mesh-p mesh-note" }, "本机互发不需要审批；派活时 peer 写 local，agent 写上面的 agentId。"),
+        h("p", { className: "mesh-p mesh-note" }, "自定义名字与备注只影响显示和 LLM 选人，不改变 agentId 路由。"),
       );
     }
 
@@ -4722,7 +4851,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function DeviceDetail({ peer, isSelf, onCompose, onProbe, probe, hostDown, now, onBack, onRename, onScan, onForget, forgetBusy, recentTasks, onOpenTask, onAllTasks, localAgents }) {
+    function DeviceDetail({ peer, isSelf, onCompose, onProbe, probe, hostDown, now, onBack, onRename, onScan, onForget, forgetBusy, recentTasks, onOpenTask, onAllTasks, localAgents, push, reload }) {
       const paneRef = react.useRef(null);
       react.useEffect(() => {
         const el = paneRef.current;
@@ -4855,7 +4984,7 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
-          isSelf ? h(LocalAgentsSection, { agents: localAgents }) : null,
+          isSelf ? h(LocalAgentsSection, { agents: localAgents, push, reload }) : null,
           h(CapabilitySection, { peer, isSelf }),
           h(ChannelSection, { peer, isSelf, now }),
           h(RecentTasks, { tasks: recentTasks, now, onOpenTask, onAll: onAllTasks }),
@@ -4963,6 +5092,8 @@ window.__ModuleLoader__.load({
             onOpenTask,
             onAllTasks,
             localAgents,
+            push,
+            reload,
           }),
         ),
       );
