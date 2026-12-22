@@ -1,11 +1,8 @@
 import plugin from "@opencode/plugin";
 import ui from "@opencode/ui";
 
+const MESH_UI_URL = "http://127.0.0.1:45917/mesh/v1/ui";
 const MESH_DATA_URL = "http://127.0.0.1:45917/mesh/v1/ui/data";
-const OK_HEX = "#10b981";
-const WARN_HEX = "#f59e0b";
-const ERR_HEX = "#ef4444";
-const IDLE_HEX = "#9ca3af";
 
 function initial(name) {
   const s = String(name || "?").trim();
@@ -14,31 +11,33 @@ function initial(name) {
 
 function stateView(a) {
   if (!a || a.status === "offline" || a.presence === "offline") {
-    return { text: "离线", variant: "neutral", dot: IDLE_HEX, rank: 4, reason: "无心跳或已离线" };
+    return { text: "离线", badge: "neutral", dot: "text-weaker", rank: 4, reason: "无心跳或已离线" };
   }
   const hv = a.healthView;
   if (hv && hv.label) {
+    const ok = hv.dot === "ok";
+    const warn = hv.dot === "warn";
     return {
       text: hv.label,
-      variant: hv.dot === "ok" ? "success" : hv.dot === "warn" ? "warning" : "neutral",
-      dot: hv.dot === "ok" ? OK_HEX : hv.dot === "warn" ? WARN_HEX : IDLE_HEX,
+      badge: ok ? "success" : warn ? "warning" : "neutral",
+      dot: ok ? "status-success" : warn ? "status-warning" : "text-weaker",
       rank: typeof hv.rank === "number" ? hv.rank : 2,
       reason: hv.reason || hv.label,
     };
   }
   if (a.health && a.health.state === "limited") {
-    return { text: "受限", variant: "warning", dot: WARN_HEX, rank: 2, reason: a.health.reason || "受限" };
+    return { text: "受限", badge: "warning", dot: "status-warning", rank: 2, reason: a.health.reason || "受限" };
   }
   if (a.status === "busy") {
-    return { text: "忙", variant: "warning", dot: WARN_HEX, rank: 1, reason: "忙" };
+    return { text: "忙", badge: "warning", dot: "status-warning", rank: 1, reason: "执行中" };
   }
   if (a.delivery === "push" || a.delivery === "hook") {
-    return { text: "实时", variant: "success", dot: OK_HEX, rank: 0, reason: "全双工实时" };
+    return { text: "实时", badge: "success", dot: "status-success", rank: 0, reason: "全双工实时" };
   }
   if (a.delivery === "poll" || a.presence === "standby") {
-    return { text: "待命", variant: "neutral", dot: IDLE_HEX, rank: 3, reason: "半双工收件箱" };
+    return { text: "待命", badge: "neutral", dot: "text-weaker", rank: 3, reason: "半双工收件箱" };
   }
-  return { text: "空闲", variant: "success", dot: OK_HEX, rank: 1, reason: "在线" };
+  return { text: "空闲", badge: "success", dot: "status-success", rank: 1, reason: "在线" };
 }
 
 function sortAgents(list) {
@@ -60,11 +59,11 @@ function shortAge(iso) {
   return `${Math.floor(s / 3600)}h 前`;
 }
 
-function statusDot(color, size = 7) {
-  return ui.frame({ w: size, h: size, radius: size, fill: ui.hex(color) }, []);
+function statusDot(colorToken, size = 7) {
+  return ui.frame({ w: size, h: size, radius: size, fill: colorToken }, []);
 }
 
-function avatarBox(label, dotColor, size = 28) {
+function avatarBox(label, size = 28) {
   return ui.frame(
     {
       w: size,
@@ -75,6 +74,7 @@ function avatarBox(label, dotColor, size = 28) {
       borderWidth: 1,
       align: "center",
       justify: "center",
+      shrink: false,
     },
     [ui.text(initial(label), { size: 11, weight: "semibold", color: "text-weak" })],
   );
@@ -87,8 +87,8 @@ function card(children, opts = {}) {
       w: "full",
       pad: opts.pad ?? 11,
       gap: opts.gap ?? 8,
-      fill: "surface-1",
-      border: "border-weak",
+      fill: opts.fill ?? "surface-1",
+      border: opts.border ?? "border-weak",
       borderWidth: 1,
       radius: 10,
     },
@@ -101,7 +101,7 @@ function statTile(value, label, valueColor = "text-strong") {
     {
       direction: "col",
       grow: 1,
-      pad: 8,
+      pad: 9,
       gap: 2,
       fill: "bg-base",
       border: "border-weak",
@@ -109,33 +109,46 @@ function statTile(value, label, valueColor = "text-strong") {
       radius: 8,
     },
     [
-      ui.text(String(value), { size: 16, weight: "semibold", color: valueColor }),
+      ui.metric({ value: Number(value) || 0, text: String(value), size: 16, weight: "semibold", color: valueColor }),
       ui.text(label, { size: 10, color: "text-weak" }),
     ],
   );
 }
 
-function divider() {
-  return ui.frame({ w: "full", h: 1, fill: "border-weak" }, []);
-}
-
-function agentRow(a) {
+function agentRow(a, detailed = false) {
   const st = stateView(a);
   const name = a.label || a.agentId || a.kind || "agent";
-  const roles = Array.isArray(a.roles) && a.roles.length ? a.roles.join(" · ") : "";
+  const roles = Array.isArray(a.roles) ? a.roles.slice(0, 4) : [];
+  const deliveryHint = a.delivery === "push" ? "push 全双工" : a.delivery === "hook" ? "hook" : a.delivery === "poll" ? "poll 收件箱" : "";
   const subParts = [a.agentId || ""];
-  if (roles) subParts.push(roles);
+  if (!detailed && roles.length) subParts.push(roles.join(" · "));
   else if (a.note) subParts.push(a.note);
-  else if (a.delivery) subParts.push(a.delivery === "push" ? "push 全双工" : a.delivery === "hook" ? "hook" : "poll 收件箱");
-  return ui.row({ w: "full", align: "center", gap: 8 }, [
-    avatarBox(name, st.dot, 28),
-    ui.col({ grow: 1, gap: 1 }, [
-      ui.text(name, { size: 12, weight: "semibold", color: "text-strong" }),
-      ui.text(subParts.filter(Boolean).join(" · "), { size: 10, color: "text-weak" }),
-    ]),
-    ui.row({ align: "center", gap: 5 }, [
+  else if (deliveryHint) subParts.push(deliveryHint);
+
+  const meta = [
+    ui.text(name, { size: 12, weight: "semibold", color: "text-strong", truncate: true }),
+    ui.text(subParts.filter(Boolean).join(" · "), { size: 10, color: "text-weak", truncate: true }),
+  ];
+
+  if (detailed && (roles.length || (st.badge === "warning" && st.reason))) {
+    const chips = [];
+    for (const r of roles) {
+      chips.push(ui.badge({ text: String(r), variant: "subtle" }));
+    }
+    if (st.badge === "warning" && st.reason) {
+      chips.push(ui.badge({ text: String(st.reason).slice(0, 28), variant: "warning" }));
+    }
+    if (chips.length) {
+      meta.push(ui.row({ gap: 4, wrap: true }, chips));
+    }
+  }
+
+  return ui.row({ w: "full", align: "center", gap: 8, py: 2 }, [
+    avatarBox(name, 28),
+    ui.col({ grow: 1, shrink: true, gap: 2 }, meta),
+    ui.row({ align: "center", gap: 5, shrink: false }, [
       statusDot(st.dot, 7),
-      ui.text(st.text, { size: 11, color: st.variant === "success" ? "text-strong" : "text-weak" }),
+      ui.text(st.text, { size: 11, color: st.badge === "success" ? "text-strong" : "text-weak", noWrap: true }),
     ]),
   ]);
 }
@@ -143,86 +156,92 @@ function agentRow(a) {
 function peerRow(p) {
   const online = p.online === true;
   const cnt = Array.isArray(p.agents) ? p.agents.length : 0;
-  const sub = [p.host && p.port ? `${p.host}:${p.port}` : "地址未知", p.version ? `v${p.version}` : "", `${cnt} agent`].filter(Boolean).join(" · ");
-  return ui.row({ w: "full", align: "center", gap: 8 }, [
-    avatarBox(p.machine || p.id || "?", online ? OK_HEX : IDLE_HEX, 28),
-    ui.col({ grow: 1, gap: 1 }, [
-      ui.text(String(p.machine || p.id || "未知节点"), { size: 12, weight: "semibold", color: "text-strong" }),
-      ui.text(sub, { size: 10, color: "text-weak" }),
+  const sub = [
+    p.host && p.port ? `${p.host}:${p.port}` : "地址未知",
+    p.version ? `v${p.version}` : "",
+    `${cnt} agent`,
+  ].filter(Boolean).join(" · ");
+
+  return ui.row({ w: "full", align: "center", gap: 8, py: 2 }, [
+    avatarBox(p.machine || p.id || "?", 28),
+    ui.col({ grow: 1, shrink: true, gap: 2 }, [
+      ui.text(String(p.machine || p.id || "未知节点"), { size: 12, weight: "semibold", color: "text-strong", truncate: true }),
+      ui.text(sub, { size: 10, color: "text-weak", truncate: true }),
     ]),
-    ui.row({ align: "center", gap: 5 }, [
-      statusDot(online ? OK_HEX : IDLE_HEX, 7),
-      ui.text(online ? "在线" : "离线", { size: 11, color: online ? "text-strong" : "text-weak" }),
+    ui.row({ align: "center", gap: 5, shrink: false }, [
+      statusDot(online ? "status-success" : "text-weaker", 7),
+      ui.text(online ? "在线" : "离线", { size: 11, color: online ? "text-strong" : "text-weak", noWrap: true }),
     ]),
   ]);
 }
 
 function taskRow(t) {
-  const dir = t._dir === "in" ? "↓ 入站" : "↑ 出站";
-  const who = t._dir === "in" ? (t.fromMachine || t.fromAgent || "对端") : (t.toMachine || t.toAgent || "目标");
+  const isIn = t._dir === "in";
+  const dirLabel = isIn ? "↓ 入站" : "↑ 出站";
+  const who = isIn ? (t.fromMachine || t.fromAgent || "对端") : (t.toMachine || t.toAgent || "目标");
   const age = shortAge(t.at || t.receivedAt || t.ts);
-  return ui.col({ w: "full", gap: 2 }, [
+  const status = t.status ? String(t.status) : "";
+  const statusVariant = status === "error" || status === "failed" ? "danger" : status === "done" || status === "ok" ? "success" : "subtle";
+
+  return ui.col({ w: "full", gap: 3, py: 2 }, [
     ui.row({ w: "full", align: "center", gap: 6 }, [
-      ui.badge({ text: dir, variant: "neutral" }),
-      ui.text(String(who), { size: 11, weight: "semibold", color: "text-strong" }),
-      ui.col({ grow: 1 }, []),
-      age ? ui.text(age, { size: 10, color: "text-weak" }) : null,
+      ui.badge({ text: dirLabel, variant: isIn ? "accent" : "neutral" }),
+      ui.text(String(who), { size: 11, weight: "semibold", color: "text-strong", truncate: true }),
+      status ? ui.badge({ text: status, variant: statusVariant }) : null,
+      ui.spacer(),
+      age ? ui.text(age, { size: 10, color: "text-weaker", noWrap: true }) : null,
     ].filter(Boolean)),
-    ui.text(String(t.task || "(无内容)").slice(0, 72), { size: 11, color: "text-weak" }),
+    ui.text(String(t.task || "(无内容)").slice(0, 120), { size: 11, color: "text-weak", maxLines: 2 }),
   ]);
+}
+
+function rowsWithDividers(list, renderFn) {
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    if (i > 0) out.push(ui.divider({}));
+    out.push(renderFn(list[i]));
+  }
+  return out;
 }
 
 export default plugin.defineWindow((ctx) => {
   const Layout = ctx.GetService("Layout");
-  let Server = null;
-  try { Server = ctx.GetService("Server"); } catch { /* ignore */ }
-  let Net = null;
-  try { Net = ctx.GetService("Network"); } catch { /* ignore */ }
   let Http = null;
   try { Http = ctx.GetService("Http"); } catch { /* ignore */ }
+  let System = null;
+  try { System = ctx.GetService("System"); } catch { /* ignore */ }
+
+  const changed = ctx.CreateSignal();
 
   let tab = "home"; // home | agents | tasks
   let data = null;
   let loading = false;
   let error = "";
-  let version = 0;
+  let updatedAt = 0;
   let started = false;
-  let lastView = null;
+  let panelRef = null;
 
   const bump = () => {
-    version += 1;
-    try { if (typeof ctx.render === "function") ctx.render(); } catch { /* ignore */ }
-    try { if (lastView && typeof lastView.Invalidate === "function") lastView.Invalidate(); } catch { /* ignore */ }
+    changed.Fire();
+    try { if (panelRef && typeof panelRef.Refresh === "function") panelRef.Refresh(); } catch { /* ignore */ }
   };
 
-  async function doFetchJson(url) {
-    if (typeof ctx.fetch === "function") {
-      const r = await ctx.fetch(url);
-      if (r && typeof r.json === "function") { if (r.ok === false) throw new Error(`HTTP ${r.status}`); return await r.json(); }
-      return typeof r === "string" ? JSON.parse(r) : r;
+  async function fetchMeshState() {
+    if (!Http || typeof Http.FetchAsync !== "function") {
+      throw new Error("未授予 Http 服务权限（请确认 plugin.toml 包含 capabilities = [\"network\"] 并重启 OpenCode）");
     }
-    if (typeof ctx.Fetch === "function") {
-      const r = await ctx.Fetch(url);
-      if (r && typeof r.json === "function") { if (r.ok === false) throw new Error(`HTTP ${r.status}`); return await r.json(); }
-      return typeof r === "string" ? JSON.parse(r) : r;
+    const res = await Http.FetchAsync({
+      url: MESH_DATA_URL,
+      method: "GET",
+      timeout: 5,
+    });
+    if (!res || !res.ok) {
+      const status = res && typeof res.status === "number" ? res.status : 0;
+      const detail = (res && res.error) || (status ? `HTTP ${status}` : "连接被拒绝或超时");
+      throw new Error(detail);
     }
-    if (Http && typeof Http.Get === "function") {
-      const r = await Http.Get(url);
-      return typeof r === "string" ? JSON.parse(r) : r;
-    }
-    if (Net && typeof Net.Fetch === "function") {
-      const r = await Net.Fetch(url);
-      if (r && typeof r.json === "function") { if (r.ok === false) throw new Error(`HTTP ${r.status}`); return await r.json(); }
-      return typeof r === "string" ? JSON.parse(r) : r;
-    }
-    if (typeof fetch === "function") {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return await r.json();
-    }
-    const ctxKeys = Object.keys(ctx || {}).join(",");
-    const srvKeys = Server ? Object.keys(Server).join(",") : "(no Server)";
-    throw new Error(`无 HTTP API | ctx=[${ctxKeys}] | Server=[${srvKeys}]`);
+    if (res.json !== undefined && res.json !== null) return res.json;
+    return JSON.parse(res.text || "{}");
   }
 
   async function refresh() {
@@ -230,8 +249,9 @@ export default plugin.defineWindow((ctx) => {
     loading = true;
     bump();
     try {
-      data = await doFetchJson(MESH_DATA_URL);
+      data = await fetchMeshState();
       error = "";
+      updatedAt = Date.now();
     } catch (err) {
       error = String((err && err.message) || err || "未知连接错误");
     } finally {
@@ -251,16 +271,15 @@ export default plugin.defineWindow((ctx) => {
     },
   });
 
-  ctx.AddPanel({
+  panelRef = ctx.AddPanel({
     id: "main",
     title: "Mesh 工作台",
     render: (view) => {
-      lastView = view;
       if (!started) {
         started = true;
         void refresh();
       }
-      const key = `${tab}:${version}:${loading}:${Boolean(data)}:${error}`;
+      const key = `${changed.Version()}:${tab}:${loading}:${Boolean(data)}:${error}`;
       return view.Memo("mesh-panel", key, () => {
         const self = (data && data.self) || {};
         const agents = sortAgents((data && data.agents) || []);
@@ -274,50 +293,74 @@ export default plugin.defineWindow((ctx) => {
         const onlinePeers = peers.filter((p) => p && p.online).length;
         const onlineNodes = onlinePeers + (data ? 1 : 0);
 
+        const subParts = [];
+        if (self.machine) subParts.push(self.machine);
+        if (self.version) subParts.push(`v${self.version}`);
+        if (updatedAt) subParts.push(`更新于 ${shortAge(updatedAt)}`);
+
         const topBar = ui.row({ w: "full", align: "center", gap: 8 }, [
-          avatarBox("M", data && !error ? OK_HEX : WARN_HEX, 26),
-          ui.col({ grow: 1, gap: 0 }, [
-            ui.text("Mesh 工作台", { size: 13, weight: "semibold", color: "text-strong" }),
-            ui.text(self.machine ? `${self.machine}${self.version ? ` · v${self.version}` : ""}` : "等待本机 daemon-node", { size: 10, color: "text-weak" }),
+          avatarBox("M", 26),
+          ui.col({ grow: 1, shrink: true, gap: 0 }, [
+            ui.text("Mesh 工作台", { size: 13, weight: "semibold", color: "text-strong", truncate: true }),
+            ui.text(subParts.length ? subParts.join(" · ") : "连接本机 daemon-node…", { size: 10, color: "text-weak", truncate: true }),
           ]),
-          ui.row({ align: "center", gap: 5 }, [
-            statusDot(error ? ERR_HEX : data ? OK_HEX : IDLE_HEX, 7),
-            ui.text(error ? "未连接" : loading ? "刷新中" : data ? "已连接" : "连接中", { size: 11, color: error ? ui.hex(ERR_HEX) : "text-weak" }),
+          ui.row({ align: "center", gap: 5, shrink: false }, [
+            statusDot(error ? "status-danger" : data ? "status-success" : "text-weaker", 7),
+            ui.text(error ? "未连接" : loading ? "刷新中" : data ? "已连接" : "连接中", {
+              size: 11,
+              color: error ? "status-danger" : "text-weak",
+              noWrap: true,
+            }),
           ]),
           ui.button({
             text: "刷新",
             size: "small",
-            disabled: loading,
+            loading,
             onPress: view.Handler(() => { void refresh(); }),
           }),
         ]);
 
-        const tabBtn = (id, label) =>
-          ui.button({
-            text: label,
-            size: "small",
-            variant: tab === id ? "primary" : "ghost",
-            onPress: view.Handler(() => { tab = id; bump(); }),
-          });
-
-        const tabBar = ui.frame(
-          { direction: "row", w: "full", pad: 3, gap: 4, fill: "surface-1", border: "border-weak", borderWidth: 1, radius: 9 },
-          [
-            tabBtn("home", "主页"),
-            tabBtn("agents", `agent (${agents.length})`),
-            tabBtn("tasks", `任务 (${tasks.length})`),
+        const tabBar = ui.tabs({
+          w: "full",
+          variant: "pill",
+          size: "small",
+          value: tab,
+          items: [
+            { id: "home", label: "主页" },
+            { id: "agents", label: "agent", badge: String(agents.length) },
+            { id: "tasks", label: "任务", badge: String(tasks.length) },
           ],
-        );
+          onChange: view.Handler((ev) => {
+            if (ev && ev.value && ev.value !== tab) {
+              tab = ev.value;
+              bump();
+            }
+          }),
+        });
 
         const items = [topBar, tabBar];
 
         if (error) {
           items.push(
             card([
-              ui.text("无法读取本机 Mesh 状态（127.0.0.1:45917）", { size: 12, weight: "semibold", color: ui.hex(ERR_HEX) }),
+              ui.text("无法读取本机 Mesh 状态（127.0.0.1:45917）", { size: 12, weight: "semibold", color: "status-danger-strong" }),
               ui.text(error, { size: 11, color: "text-weak" }),
-              ui.text("提示：可先确认 DSH daemon-node 在运行，或在浏览器打开 http://127.0.0.1:45917/mesh/v1/ui", { size: 10, color: "text-weak" }),
-            ], { gap: 4 }),
+              ui.row({ gap: 6 }, [
+                ui.button({
+                  text: "重试连接",
+                  size: "small",
+                  onPress: view.Handler(() => { void refresh(); }),
+                }),
+                System && typeof System.OpenExternal === "function"
+                  ? ui.button({
+                    text: "打开网页版",
+                    size: "small",
+                    variant: "ghost",
+                    onPress: view.Handler(() => { System.OpenExternal(MESH_UI_URL); }),
+                  })
+                  : null,
+              ].filter(Boolean)),
+            ], { fill: "status-danger-bg", gap: 6 }),
           );
         }
 
@@ -325,83 +368,93 @@ export default plugin.defineWindow((ctx) => {
           items.push(
             card([
               ui.row({ w: "full", gap: 6 }, [
-                statTile(realtimeCnt, "实时可唤醒", realtimeCnt ? ui.hex(OK_HEX) : "text-strong"),
+                statTile(realtimeCnt, "实时可唤醒", realtimeCnt ? "status-success" : "text-strong"),
                 statTile(standbyCnt, "待命收件箱"),
                 statTile(onlineNodes, "在线节点"),
               ]),
             ], { pad: 8 }),
           );
 
-          const agentRows = [];
-          const preview = agents.slice(0, 5);
-          for (let i = 0; i < preview.length; i += 1) {
-            if (i > 0) agentRows.push(divider());
-            agentRows.push(agentRow(preview[i]));
-          }
+          const preview = agents.slice(0, 6);
+          const agentRows = rowsWithDividers(preview, (a) => agentRow(a, false));
           items.push(
             card([
               ui.row({ w: "full", align: "center", gap: 6 }, [
                 ui.text("本机 agent", { size: 12, weight: "semibold", color: "text-strong" }),
-                ui.col({ grow: 1 }, []),
+                ui.spacer(),
                 ui.text(`${realtimeCnt} 实时 · ${standbyCnt} 待命`, { size: 10, color: "text-weak" }),
               ]),
-              ...(agentRows.length ? agentRows : [ui.text("暂无注册 agent", { size: 11, color: "text-weak" })]),
+              ...(agentRows.length ? agentRows : [ui.text(loading ? "正在读取本机 agent…" : "暂无注册 agent", { size: 11, color: "text-weak" })]),
               ...(agents.length > preview.length
-                ? [ui.button({ text: `查看全部 ${agents.length} 个 agent`, size: "small", variant: "ghost", onPress: view.Handler(() => { tab = "agents"; bump(); }) })]
+                ? [ui.button({
+                  text: `查看全部 ${agents.length} 个 agent`,
+                  size: "small",
+                  variant: "ghost",
+                  onPress: view.Handler(() => { tab = "agents"; bump(); }),
+                })]
                 : []),
             ]),
           );
 
-          const peerRows = [];
-          for (let i = 0; i < peers.length; i += 1) {
-            if (i > 0) peerRows.push(divider());
-            peerRows.push(peerRow(peers[i]));
-          }
+          const peerRows = rowsWithDividers(peers, peerRow);
           items.push(
             card([
               ui.row({ w: "full", align: "center", gap: 6 }, [
                 ui.text("对端节点", { size: 12, weight: "semibold", color: "text-strong" }),
-                ui.col({ grow: 1 }, []),
+                ui.spacer(),
                 ui.text(`${onlinePeers} / ${peers.length} 在线`, { size: 10, color: "text-weak" }),
               ]),
-              ...(peerRows.length ? peerRows : [ui.text("暂无发现的对端节点", { size: 11, color: "text-weak" })]),
+              ...(peerRows.length ? peerRows : [ui.text(loading ? "正在读取对端节点…" : "暂无发现的对端节点", { size: 11, color: "text-weak" })]),
             ]),
           );
-        } else if (tab === "agents") {
-          const allRows = [];
-          for (let i = 0; i < agents.length; i += 1) {
-            if (i > 0) allRows.push(divider());
-            allRows.push(agentRow(agents[i]));
+
+          if (System && typeof System.OpenExternal === "function") {
+            items.push(
+              ui.row({ w: "full", justify: "end" }, [
+                ui.button({
+                  text: "打开完整管理页（改名 / 角色 / 扫描）",
+                  size: "small",
+                  variant: "ghost",
+                  onPress: view.Handler(() => { System.OpenExternal(MESH_UI_URL); }),
+                }),
+              ]),
+            );
           }
+        } else if (tab === "agents") {
+          const allRows = rowsWithDividers(agents, (a) => agentRow(a, true));
           items.push(
             card([
-              ui.text(`本机 · ${self.machine || "local"}（${agents.length}）`, { size: 12, weight: "semibold", color: "text-strong" }),
+              ui.row({ w: "full", align: "center", gap: 6 }, [
+                ui.text(`本机 · ${self.machine || "local"}`, { size: 12, weight: "semibold", color: "text-strong", truncate: true }),
+                ui.spacer(),
+                ui.text(`${agents.length} 个`, { size: 10, color: "text-weak" }),
+              ]),
               ...(allRows.length ? allRows : [ui.text("暂无注册 agent", { size: 11, color: "text-weak" })]),
             ]),
           );
           if (peers.length) {
-            const pRows = [];
-            for (let i = 0; i < peers.length; i += 1) {
-              if (i > 0) pRows.push(divider());
-              pRows.push(peerRow(peers[i]));
-            }
-            items.push(card([ui.text(`其他节点（${peers.length}）`, { size: 12, weight: "semibold", color: "text-strong" }), ...pRows]));
+            items.push(
+              card([
+                ui.text(`其他节点（${peers.length}）`, { size: 12, weight: "semibold", color: "text-strong" }),
+                ...rowsWithDividers(peers, peerRow),
+              ]),
+            );
           }
         } else {
-          const tRows = [];
-          for (let i = 0; i < tasks.length; i += 1) {
-            if (i > 0) tRows.push(divider());
-            tRows.push(taskRow(tasks[i]));
-          }
+          const tRows = rowsWithDividers(tasks.slice(0, 40), taskRow);
           items.push(
             card([
-              ui.text(`最近任务（${tasks.length}）`, { size: 12, weight: "semibold", color: "text-strong" }),
+              ui.row({ w: "full", align: "center", gap: 6 }, [
+                ui.text("最近任务", { size: 12, weight: "semibold", color: "text-strong" }),
+                ui.spacer(),
+                ui.text(`${tasks.length} 条`, { size: 10, color: "text-weak" }),
+              ]),
               ...(tRows.length ? tRows : [ui.text("暂无任务记录", { size: 11, color: "text-weak" })]),
             ]),
           );
         }
 
-        return ui.col({ w: "full", pad: 12, gap: 10, fill: "bg-base" }, items);
+        return ui.col({ w: "full", h: "full", pad: 12, gap: 10, fill: "bg-base", scrollY: true }, items);
       });
     },
   });

@@ -1,7 +1,7 @@
 id = "dsh-mesh"
 name = "Mesh"
 version = "0.5.118"
-contract = "1.0"
+contract = "1.22"
 description = "本地 Mesh 多节点 / 多 Agent 协作管理面板（实时读取 daemon-node）。"
 capabilities = ["network"]
 entry = "init.js"
