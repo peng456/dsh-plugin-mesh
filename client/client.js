@@ -28,6 +28,9 @@ window.__ModuleLoader__.load({
     const h = react.createElement;
 
     const PANEL_ID = "mesh";
+    // 对话右侧 · Mesh 会话页签（sidebarRightTabs 的 id / kind）
+    const MESH_SESSION_TAB_ID = "dsh-plugin-mesh/mesh-session";
+    const MESH_SESSION_TAB_KIND = "meshSession";
     const API = "/mesh/api";
     // 对端 DSH Web 的监听端口：dsh-web-app 的部署默认值就是 3080。对端用
     // `--port` 改过的话，在本机 localStorage 写 mesh.webPort 覆盖。
@@ -2470,6 +2473,85 @@ window.__ModuleLoader__.load({
   .mesh-collapse { transition: none !important; }
   .mesh-toast-progress { animation: none !important; opacity: 0 !important; }
 }
+
+/* ── 对话右侧 · Mesh 会话页签 ── */
+.mesh-rt { padding: 12px; gap: 10px; overflow-y: auto; }
+.mesh-rt-head { display: flex; align-items: center; gap: 8px; }
+.mesh-rt-head strong { font-size: 13px; }
+.mesh-rt-muted { color: var(--mesh-muted); font-size: 11px; }
+.mesh-rt-err { color: var(--mesh-err); font-size: 11.5px; }
+.mesh-rt-sec { border: 1px solid var(--mesh-line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--mesh-surface); }
+.mesh-rt-sec-h { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.mesh-rt-count { color: var(--mesh-muted); font-weight: 400; font-size: 11px; }
+.mesh-rt-row { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; padding-top: 6px; border-top: 1px dashed var(--mesh-line); }
+.mesh-rt-sec-h + .mesh-rt-row { border-top: 0; padding-top: 0; }
+.mesh-rt-dir { color: var(--mesh-muted); flex: 0 0 auto; width: 12px; text-align: center; }
+.mesh-rt-main { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.mesh-rt-text { overflow-wrap: anywhere; }
+.mesh-rt-meta { color: var(--mesh-muted); font-size: 10.5px; }
+.mesh-rt-empty { color: var(--mesh-muted); font-size: 11.5px; }
+.mesh-rt-form { display: flex; flex-direction: column; gap: 6px; }
+.mesh-rt-select { width: 100%; }
+.mesh-rt .mesh-textarea.mesh-rt-ta { min-height: 72px; resize: vertical; }
+.mesh-rt-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.mesh-rt-note { font-size: 11px; }
+.mesh-rt-note.is-ok { color: var(--mesh-ok); }
+.mesh-rt-note.is-err { color: var(--mesh-err); }
+
+/* ── 本会话任务流转图 ── */
+.mesh-rt-flowwrap { display: flex; flex-direction: column; gap: 8px; }
+.mesh-rt-flow { display: block; width: 100%; height: auto; overflow: visible; }
+.mesh-rt-edgegroup { cursor: pointer; }
+.mesh-flow-edge { fill: none; stroke: var(--mesh-line-2); stroke-width: 1.4; stroke-linecap: round; transition: stroke-width .15s ease; }
+.mesh-flow-edge.is-ok { stroke: var(--mesh-ok); }
+.mesh-flow-edge.is-accent { stroke: var(--mesh-accent); }
+.mesh-flow-edge.is-warn { stroke: var(--mesh-warn); }
+.mesh-flow-edge.is-err { stroke: var(--mesh-err); }
+.mesh-flow-edge.is-selected { stroke-width: 2.8; }
+.mesh-flow-edge-hit { fill: none; stroke: transparent; stroke-width: 16; }
+.mesh-flow-arrow { fill: var(--mesh-line-2); }
+.mesh-flow-arrow.is-ok { fill: var(--mesh-ok); }
+.mesh-flow-arrow.is-accent { fill: var(--mesh-accent); }
+.mesh-flow-arrow.is-warn { fill: var(--mesh-warn); }
+.mesh-flow-arrow.is-err { fill: var(--mesh-err); }
+.mesh-flow-node { fill: var(--mesh-surface-2); stroke: var(--mesh-line); }
+.mesh-flow-node.is-self { fill: var(--mesh-surface); stroke: var(--mesh-line-2); }
+.mesh-flow-ntext { fill: var(--mesh-fg); font-size: 11px; font-weight: 600; }
+.mesh-flow-nsub { fill: var(--mesh-muted); font-size: 9.5px; }
+.mesh-rt-flowlist { display: flex; flex-direction: column; gap: 2px; }
+.mesh-flow-row { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; padding: 5px 6px; border-radius: 7px; cursor: pointer; width: 100%; }
+.mesh-flow-row:hover { background: var(--mesh-surface-2); }
+.mesh-flow-row.is-selected { background: var(--mesh-surface-2); }
+.mesh-flow-row-dir { flex: 0 0 auto; width: 12px; text-align: center; font-size: 12px; }
+.mesh-flow-row-dir.is-ok { color: var(--mesh-ok); }
+.mesh-flow-row-dir.is-accent { color: var(--mesh-accent); }
+.mesh-flow-row-dir.is-warn { color: var(--mesh-warn); }
+.mesh-flow-row-dir.is-err { color: var(--mesh-err); }
+.mesh-flow-row-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesh-flow-row-meta { flex: 0 0 auto; color: var(--mesh-muted); font-size: 10px; white-space: nowrap; }
+.mesh-rt-flowdetail { border-top: 1px solid var(--mesh-line); margin-top: 2px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mesh-rt-flowdetail-top { display: flex; align-items: center; gap: 6px; }
+.mesh-flow-badge { font-size: 10px; line-height: 1.5; border-radius: 999px; padding: 0 6px; border: 1px solid currentColor; white-space: nowrap; }
+.mesh-flow-badge.is-ok { color: var(--mesh-ok); }
+.mesh-flow-badge.is-accent { color: var(--mesh-accent); }
+.mesh-flow-badge.is-warn { color: var(--mesh-warn); }
+.mesh-flow-badge.is-err { color: var(--mesh-err); }
+.mesh-rt-flowdetail-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: var(--mesh-muted); }
+.mesh-rt-flowdetail-time { font-size: 10px; color: var(--mesh-muted); white-space: nowrap; }
+.mesh-rt-flowdetail-text { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
+.mesh-rt-flowdetail-meta { font-size: 10.5px; color: var(--mesh-muted); overflow-wrap: anywhere; }
+.mesh-rt-stepper { display: flex; align-items: center; gap: 3px; flex-wrap: nowrap; overflow: hidden; }
+.mesh-rt-stage { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--mesh-muted); white-space: nowrap; }
+.mesh-rt-stage.is-done { color: var(--mesh-fg); }
+.mesh-rt-stage.is-warn { color: var(--mesh-warn); }
+.mesh-rt-stage.is-fail { color: var(--mesh-err); }
+.mesh-rt-stage-dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--mesh-line-2); display: inline-block; flex: 0 0 auto; }
+.mesh-rt-stage.is-done .mesh-rt-stage-dot { background: var(--mesh-ok); border-color: var(--mesh-ok); }
+.mesh-rt-stage.is-warn .mesh-rt-stage-dot { background: var(--mesh-warn); border-color: var(--mesh-warn); }
+.mesh-rt-stage.is-fail .mesh-rt-stage-dot { background: var(--mesh-err); border-color: var(--mesh-err); }
+.mesh-rt-stage-label { font-style: normal; }
+.mesh-rt-stage-line { flex: 1 1 6px; min-width: 4px; height: 1px; background: var(--mesh-line-2); }
+.mesh-rt-stage-line.is-done { background: var(--mesh-ok); }
 `;
 
     function installStyle() {
@@ -10768,6 +10850,530 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // ─────────────────────── 对话右侧 · Mesh 会话页签 ───────────────────────
+    //
+    // 会话作用域：只回答「这个对话里 mesh 发生了什么 / 还有什么要处理 /
+    // 现在派给谁能马上接」。设备/设置/诊断这类全局内容留在左侧 Mesh 工作台。
+    // 数据全走现成的 /mesh/api/state；快速派发走 /mesh/api/local-send（本机
+    // agent）或 /mesh/api/send（对端）。
+
+    function meshTaskInSession(t, sid) {
+      if (!t || !sid) return false;
+      const raw = t.raw && typeof t.raw === "object" ? t.raw : t;
+      return raw.toSessionId === sid || raw.fromSessionId === sid || raw.originSession === sid;
+    }
+
+    /** 可派发目标：本机在线 agent（本地 + 对端上报的 agent/节点）。 */
+    function meshSessionTargets(state) {
+      const out = [];
+      const localAgents = state && Array.isArray(state.localAgents) ? state.localAgents : [];
+      for (const a of localAgents) {
+        if (!a || !a.agentId) continue;
+        if (a.status === "offline" || a.presence === "offline") continue;
+        const sv = agentStateView(a);
+        out.push({
+          value: "local|" + a.agentId,
+          kind: "local",
+          agentId: a.agentId,
+          machine: "",
+          label: `${a.label || a.kind || a.agentId} · 本机`,
+          hint: sv.label,
+        });
+      }
+      for (const p of state && Array.isArray(state.peers) ? state.peers : []) {
+        if (!p || p.self || p.online !== true) continue;
+        const ags = Array.isArray(p.agents) ? p.agents.filter((a) => a && a.agentId) : [];
+        if (ags.length) {
+          for (const a of ags) {
+            out.push({
+              value: "peer|" + p.machine + "|" + a.agentId,
+              kind: "peer",
+              agentId: a.agentId,
+              machine: p.machine,
+              label: `${a.label || a.agentId} · ${p.machine}`,
+              hint: "对端",
+            });
+          }
+        } else {
+          out.push({
+            value: "peer|" + p.machine + "|",
+            kind: "peer",
+            agentId: "",
+            machine: p.machine,
+            label: p.machine,
+            hint: "对端默认 agent",
+          });
+        }
+      }
+      return out;
+    }
+
+    /** 把 state 裁成本会话需要的那几块（纯函数，便于自测）。 */
+    function meshSessionSummary(state, sid) {
+      const all = state ? taskList(state) : [];
+      const tasks = sid ? all.filter((t) => meshTaskInSession(t, sid)) : [];
+      const approvals = state && Array.isArray(state.approvals) ? state.approvals : [];
+      const waitingOut =
+        sid && state && Array.isArray(state.outbound)
+          ? state.outbound.filter((t) => meshTaskInSession({ raw: t }, sid) && t.remoteStatus === "needs-approval")
+          : [];
+      return { tasks, approvals, waitingOut, targets: meshSessionTargets(state) };
+    }
+
+    // ── 本会话任务流转图 ──
+    //
+    // 把本会话相关的任务（inbound/outbound）画成一张「本会话 ⇄ 目标」的流向图：
+    //   · 每条连线 = 一条任务；颜色 = 流转到哪一步（回执/已送达/等确认/失败）
+    //   · 点连线（或下面的任务行）→ 选中 → 展开这条任务的阶段条与明细
+    //   · 阶段条：派发 → 送达 → 受理 → 回执（入站则是 收到 → 路由 → 入会话 → 回执）
+
+    function sessionFlowStages(t, answered) {
+      const raw = t.raw && typeof t.raw === "object" ? t.raw : {};
+      if (t.dir === "out") {
+        const failed = raw.ok === false;
+        const delivered = raw.ok === true;
+        const replied = !!raw.replyAt || answered.has(String(t.id));
+        const waitingApproval = raw.remoteStatus === "needs-approval";
+        const accepted = delivered && !waitingApproval && (replied || (!!raw.remoteStatus && raw.remoteStatus !== "noted-only"));
+        return [
+          { key: "sent", label: "派发", state: "done" },
+          { key: "delivered", label: "送达", state: failed ? "fail" : delivered ? "done" : "todo" },
+          { key: "accepted", label: "受理", state: waitingApproval ? "warn" : accepted ? "done" : "todo" },
+          { key: "replied", label: "回执", state: replied ? "done" : "todo" },
+        ];
+      }
+      const st = String(raw.status || "");
+      const rejected = st === "rejected" || st === "failed" || st === "dispatch-failed";
+      const waiting = st === "needs-approval" || st === "throttled";
+      const routed = !!st && st !== "accepted" && !waiting && !rejected;
+      const injected = st.indexOf("injected") === 0 || st === "delivered-agent" || st === "dispatched";
+      const replied = answered.has(String(t.id));
+      return [
+        { key: "received", label: "收到", state: "done" },
+        { key: "routed", label: "路由", state: rejected ? "fail" : routed ? "done" : waiting ? "warn" : "todo" },
+        { key: "injected", label: "入会话", state: injected ? "done" : "todo" },
+        { key: "replied", label: "回执", state: replied ? "done" : "todo" },
+      ];
+    }
+
+    function sessionFlowTone(t, answered) {
+      const raw = t.raw && typeof t.raw === "object" ? t.raw : {};
+      if (t.dir === "out") {
+        if (raw.ok === false) return "err";
+        if (raw.replyAt || answered.has(String(t.id))) return "ok";
+        if (raw.remoteStatus === "needs-approval") return "warn";
+        return raw.ok === true ? "accent" : "warn";
+      }
+      const st = String(raw.status || "");
+      if (st === "rejected" || st === "failed" || st === "dispatch-failed") return "err";
+      if (st.indexOf("injected") === 0) return "ok";
+      if (st === "needs-approval" || st === "throttled") return "warn";
+      return "accent";
+    }
+
+    function sessionFlowModel(state, sid) {
+      const sum = meshSessionSummary(state, sid);
+      const picked = sum.tasks.slice(0, 24);
+      const answered = new Set();
+      for (const t of sum.tasks) {
+        const raw = t.raw && typeof t.raw === "object" ? t.raw : {};
+        if (raw.answers) answered.add(String(raw.answers));
+      }
+      const names = new Map();
+      const addName = (a) => {
+        if (a && a.agentId) names.set(String(a.agentId), String(a.label || a.kind || a.agentId));
+      };
+      for (const a of state && Array.isArray(state.localAgents) ? state.localAgents : []) addName(a);
+      for (const p of state && Array.isArray(state.peers) ? state.peers : []) {
+        for (const a of p && Array.isArray(p.agents) ? p.agents : []) addName(a);
+      }
+      const lanes = [];
+      const laneBy = new Map();
+      const tasks = picked.map((t) => {
+        const raw = t.raw && typeof t.raw === "object" ? t.raw : {};
+        const isOut = t.dir === "out";
+        const machine = String((isOut ? raw.toMachine : raw.fromMachine) || t.peer || "未知").trim() || "未知";
+        const agentId = String((isOut ? raw.toAgent : raw.fromAgent) || "").trim();
+        const laneKey = machine + "|" + agentId;
+        let lane = laneBy.get(laneKey);
+        if (!lane) {
+          lane = { key: laneKey, machine, agentId, label: names.get(agentId) || agentId || machine, count: 0 };
+          laneBy.set(laneKey, lane);
+          lanes.push(lane);
+        }
+        lane.count += 1;
+        return {
+          ...t,
+          raw,
+          laneKey,
+          tone: sessionFlowTone(t, answered),
+          stages: sessionFlowStages(t, answered),
+        };
+      });
+      return { tasks, lanes };
+    }
+
+    function flowClip(value, n) {
+      const s = String(value == null ? "" : value);
+      return s.length > n ? s.slice(0, Math.max(1, n - 1)) + "…" : s;
+    }
+
+    /**
+     * 本会话任务流转图（SVG）：左「本会话」节点，右「目标 agent」泳道；
+     * 每条边一条任务，入站任务画成回程箭头。点边或列表行可选中看详情。
+     */
+    function SessionFlowDiagram({ flow, selected, onSelect, now }) {
+      const W = 340;
+      const laneH = 42;
+      const gap = 10;
+      const n = flow.lanes.length || 1;
+      const H = Math.max(110, n * (laneH + gap) - gap + 24);
+      const leftW = 60;
+      const leftCy = H / 2;
+      const rightX = W - 112;
+      const rightW = 112;
+      const midX = (leftW + rightX) / 2;
+      const laneCy = new Map();
+      flow.lanes.forEach((lane, i) => {
+        const top = (H - (n * (laneH + gap) - gap)) / 2 + i * (laneH + gap);
+        laneCy.set(lane.key, top + laneH / 2);
+      });
+      const totalByLane = new Map();
+      for (const t of flow.tasks) totalByLane.set(t.laneKey, (totalByLane.get(t.laneKey) || 0) + 1);
+      const seen = new Map();
+
+      const edgeEls = flow.tasks.map((t) => {
+        const k = seen.get(t.laneKey) || 0;
+        seen.set(t.laneKey, k + 1);
+        const m = totalByLane.get(t.laneKey) || 1;
+        const off = (k - (m - 1) / 2) * 5;
+        const y0 = leftCy + off;
+        const y1 = (laneCy.get(t.laneKey) == null ? leftCy : laneCy.get(t.laneKey)) + off;
+        const isOut = t.dir === "out";
+        const x0 = isOut ? leftW : rightX;
+        const x1 = isOut ? rightX : leftW;
+        const d = "M " + x0 + " " + y0 + " C " + midX + " " + y0 + " " + midX + " " + y1 + " " + x1 + " " + y1;
+        const tipX = isOut ? rightX : leftW;
+        const dir = isOut ? 1 : -1;
+        const pts = tipX + "," + y1 + " " + (tipX - dir * 7) + "," + (y1 - 4) + " " + (tipX - dir * 7) + "," + (y1 + 4);
+        const sel = selected && selected.key === t.key;
+        return h(
+          "g",
+          { key: "edge-" + t.key, className: "mesh-rt-edgegroup", onClick: () => onSelect(t.key) },
+          h("path", { d, className: "mesh-flow-edge is-" + t.tone + (sel ? " is-selected" : "") }),
+          h("path", { d, className: "mesh-flow-edge-hit" }),
+          h("polygon", { points: pts, className: "mesh-flow-arrow is-" + t.tone + (sel ? " is-selected" : "") }),
+        );
+      });
+
+      const laneEls = flow.lanes.map((lane) =>
+        h(
+          "g",
+          { key: "lane-" + lane.key },
+          h("rect", {
+            x: rightX,
+            y: (laneCy.get(lane.key) || leftCy) - laneH / 2,
+            width: rightW,
+            height: laneH,
+            rx: 10,
+            className: "mesh-flow-node",
+          }),
+          h("text", { x: rightX + 10, y: (laneCy.get(lane.key) || leftCy) - 2, className: "mesh-flow-ntext" }, flowClip(lane.label, 13)),
+          h(
+            "text",
+            { x: rightX + 10, y: (laneCy.get(lane.key) || leftCy) + 12, className: "mesh-flow-nsub" },
+            flowClip(lane.machine, 10) + " · " + lane.count + " 条",
+          ),
+        ),
+      );
+
+      return h(
+        "div",
+        { className: "mesh-rt-flowwrap" },
+        h(
+          "svg",
+          { className: "mesh-rt-flow", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "本会话任务流转图" },
+          edgeEls,
+          laneEls,
+          h(
+            "g",
+            { key: "self" },
+            h("rect", { x: 0, y: leftCy - 20, width: leftW, height: 40, rx: 10, className: "mesh-flow-node is-self" }),
+            h("text", { x: leftW / 2, y: leftCy + 4, textAnchor: "middle", className: "mesh-flow-ntext" }, "本会话"),
+          ),
+        ),
+        h(
+          "div",
+          { className: "mesh-rt-flowlist" },
+          flow.tasks.map((t) =>
+            h(
+              "button",
+              {
+                type: "button",
+                key: "row-" + t.key,
+                className: "mesh-flow-row" + (selected && selected.key === t.key ? " is-selected" : ""),
+                onClick: () => onSelect(t.key),
+                title: String(t.text || ""),
+              },
+              h("span", { className: "mesh-flow-row-dir is-" + t.tone }, t.dir === "out" ? "→" : "←"),
+              h("span", { className: "mesh-flow-row-text" }, flowClip(t.text || "(空消息)", 44)),
+              h("span", { className: "mesh-flow-row-meta" }, taskMeta(t).label + " · " + ago(t.at, now)),
+            ),
+          ),
+        ),
+        selected
+          ? h(
+              "div",
+              { className: "mesh-rt-flowdetail" },
+              h(
+                "div",
+                { className: "mesh-rt-flowdetail-top" },
+                h("span", { className: "mesh-flow-badge is-" + selected.tone }, taskMeta(selected).label),
+                h("span", { className: "mesh-rt-flowdetail-id" }, String(selected.id || "")),
+                h("span", { style: { flex: "1 1 auto" } }),
+                h("span", { className: "mesh-rt-flowdetail-time" }, ago(selected.at, now)),
+              ),
+              h("div", { className: "mesh-rt-flowdetail-text" }, String(selected.text || "(空消息)")),
+              h(
+                "div",
+                { className: "mesh-rt-stepper" },
+                selected.stages.reduce((kids, stage, idx) => {
+                  if (idx > 0) kids.push(h("span", { key: "ln-" + stage.key, className: "mesh-rt-stage-line" + (stage.state === "done" ? " is-done" : "") }));
+                  kids.push(
+                    h(
+                      "span",
+                      { key: "st-" + stage.key, className: "mesh-rt-stage is-" + stage.state },
+                      h("i", { className: "mesh-rt-stage-dot" }),
+                      h("em", { className: "mesh-rt-stage-label" }, stage.label),
+                    ),
+                  );
+                  return kids;
+                }, []),
+              ),
+              h(
+                "div",
+                { className: "mesh-rt-flowdetail-meta" },
+                (selected.dir === "out" ? "发往 " : "来自 ") + (selected.peer || "?") +
+                  (selected.raw.toAgent || selected.raw.fromAgent ? " · " + (selected.raw.toAgent || selected.raw.fromAgent) : ""),
+              ),
+              selected.raw.thread
+                ? h("div", { className: "mesh-rt-flowdetail-meta" }, "thread · " + String(selected.raw.thread))
+                : null,
+              selected.raw.replyAt
+                ? h("div", { className: "mesh-rt-flowdetail-meta" }, "回执 · " + ago(selected.raw.replyAt, now))
+                : null,
+            )
+          : null,
+      );
+    }
+
+    function MeshSessionTab(props) {
+      const sid = String((props && props.sessionId) || currentSessionId() || "");
+      const { state, error, loading, refreshing, reload } = useMeshState(4000);
+      const now = useNow(5000);
+      const [targetValue, setTargetValue] = react.useState("");
+      const [text, setText] = react.useState("");
+      const [busy, setBusy] = react.useState(false);
+      const [note, setNote] = react.useState(null);
+      const [flowKey, setFlowKey] = react.useState("");
+
+      const summary = meshSessionSummary(state, sid);
+      const flow = sessionFlowModel(state, sid);
+      const flowSelected = flow.tasks.find((t) => t.key === flowKey) || flow.tasks[0] || null;
+      const targets = summary.targets;
+      const chosen = targets.find((t) => t.value === targetValue) || targets[0] || null;
+      const canSend = !!chosen && !!String(text).trim() && !busy;
+
+      const submit = async () => {
+        if (!canSend) return;
+        setBusy(true);
+        setNote(null);
+        try {
+          const r =
+            chosen.kind === "local"
+              ? await api("/local-send", { agent: chosen.agentId, task: text.trim(), sessionId: sid })
+              : await api("/send", {
+                  peer: chosen.machine,
+                  task: text.trim(),
+                  ...(chosen.agentId ? { agent: chosen.agentId } : {}),
+                  ...(sid ? { originSession: sid } : {}),
+                });
+          if (r && r.ok) {
+            setNote({ ok: true, text: r.id ? `已派发（${r.id}）` : "已派发" });
+            setText("");
+            await reload();
+          } else {
+            setNote({ ok: false, text: "派发失败：" + apiErr(r) });
+          }
+        } catch (e) {
+          setNote({ ok: false, text: "派发失败：" + String((e && e.message) || e) });
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const decide = async (id, action) => {
+        if (!id || busy) return;
+        setBusy(true);
+        try {
+          const r = await api("/approval", { id, action });
+          if (r && r.ok) {
+            setNote({ ok: true, text: action === "allow" ? "已允许这台设备" : "已拒绝这次派发" });
+            await reload();
+          } else {
+            setNote({ ok: false, text: apiErr(r) });
+          }
+        } catch (e) {
+          setNote({ ok: false, text: String((e && e.message) || e) });
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const row = (key, dir, textValue, metaLine) =>
+        h(
+          "div",
+          { key, className: "mesh-rt-row" },
+          h("span", { className: "mesh-rt-dir" }, dir),
+          h(
+            "div",
+            { className: "mesh-rt-main" },
+            h("div", { className: "mesh-rt-text" }, textValue),
+            h("div", { className: "mesh-rt-meta" }, metaLine),
+          ),
+        );
+
+      const pendingRows = [
+        ...summary.approvals.map((a) =>
+          h(
+            "div",
+            { key: "ap-" + a.id, className: "mesh-rt-row" },
+            h("span", { className: "mesh-rt-dir" }, "!"),
+            h(
+              "div",
+              { className: "mesh-rt-main" },
+              h("div", { className: "mesh-rt-text" }, String(a.task || "")),
+              h("div", { className: "mesh-rt-meta" }, `${a.from || "对端"} · 等本机允许`),
+              h(
+                "div",
+                { className: "mesh-rt-btns" },
+                h(
+                  "button",
+                  { type: "button", className: "mesh-btn mesh-btn--secondary mesh-btn--sm", disabled: busy, onClick: () => decide(a.id, "deny") },
+                  "拒绝",
+                ),
+                h(
+                  "button",
+                  { type: "button", className: "mesh-btn mesh-btn--primary mesh-btn--sm", disabled: busy, onClick: () => decide(a.id, "allow") },
+                  "允许",
+                ),
+              ),
+            ),
+          ),
+        ),
+        ...summary.waitingOut.map((t) =>
+          row("wo-" + String(t.id || ""), "…", String(t.task || ""), `${t.toMachine || "对端"} · 等对端允许`),
+        ),
+      ];
+
+      return h(
+        "div",
+        { className: "mesh-root mesh-rt", "data-mesh-view": "session-tab" },
+        h(
+          "div",
+          { className: "mesh-rt-head" },
+          h("strong", null, "Mesh 会话"),
+          h("span", { className: "mesh-rt-muted" }, sid ? `会话 ${String(sid).slice(0, 10)}…` : "没有当前会话"),
+          h("span", { style: { flex: "1 1 auto" } }),
+          h(
+            "button",
+            { type: "button", className: "mesh-btn mesh-btn--ghost mesh-btn--sm", disabled: refreshing, onClick: () => reload() },
+            refreshing ? "刷新中" : "刷新",
+          ),
+        ),
+        error ? h("div", { className: "mesh-rt-err" }, String(error)) : null,
+        !state && loading ? h("div", { className: "mesh-rt-empty" }, "读取中…") : null,
+        pendingRows.length
+          ? h(
+              "section",
+              { className: "mesh-rt-sec", "data-mesh-rt": "pending" },
+              h("div", { className: "mesh-rt-sec-h" }, "待处理", h("span", { className: "mesh-rt-count" }, String(pendingRows.length))),
+              pendingRows,
+            )
+          : null,
+        h(
+          "section",
+          { className: "mesh-rt-sec", "data-mesh-rt": "tasks" },
+          h(
+            "div",
+            { className: "mesh-rt-sec-h" },
+            "本会话任务流转",
+            h("span", { className: "mesh-rt-count" }, String(flow.tasks.length) + (summary.tasks.length > flow.tasks.length ? " / " + summary.tasks.length : "")),
+          ),
+          flow.tasks.length
+            ? h(SessionFlowDiagram, { flow, selected: flowSelected, onSelect: setFlowKey, now })
+            : h(
+                "div",
+                { className: "mesh-rt-empty" },
+                sid ? "本会话还没有 mesh 任务 —— 用下面的「快速派发」发一条，这里会出现它的流转图" : "需要先打开一个会话",
+              ),
+        ),
+        h(
+          "section",
+          { className: "mesh-rt-sec", "data-mesh-rt": "dispatch" },
+          h("div", { className: "mesh-rt-sec-h" }, "快速派发"),
+          targets.length
+            ? h(
+                "div",
+                { className: "mesh-rt-form" },
+                h(
+                  "select",
+                  {
+                    className: "mesh-input mesh-rt-select",
+                    value: chosen ? chosen.value : "",
+                    onChange: (e) => setTargetValue(e.target.value),
+                  },
+                  targets.map((t) => h("option", { key: t.value, value: t.value }, `${t.label}（${t.hint}）`)),
+                ),
+                h("textarea", {
+                  className: "mesh-textarea mesh-rt-ta",
+                  placeholder: "要对方做什么…",
+                  value: text,
+                  onChange: (e) => setText(e.target.value),
+                }),
+                h(
+                  "div",
+                  { className: "mesh-rt-btns" },
+                  h(
+                    "button",
+                    { type: "button", className: "mesh-btn mesh-btn--primary mesh-btn--sm", disabled: !canSend, onClick: submit },
+                    busy ? "派发中…" : "派发",
+                  ),
+                ),
+                note ? h("div", { className: "mesh-rt-note " + (note.ok ? "is-ok" : "is-err") }, note.text) : null,
+              )
+            : h("div", { className: "mesh-rt-empty" }, "没有可派发的目标（本机 agent 与在线对端都不可用）"),
+        ),
+      );
+    }
+
+    function meshSessionTabDefinition() {
+      return {
+        id: MESH_SESSION_TAB_ID,
+        kind: MESH_SESSION_TAB_KIND,
+        priority: "builtin",
+        title: () => "Mesh 会话",
+        guide: [
+          {
+            id: "session",
+            order: 40,
+            title: () => "Mesh 会话",
+            description: () => "本会话的 mesh 任务 · 待处理 · 快速派发",
+          },
+        ],
+      };
+    }
+
     // ─────────────────────── 侧栏图标 ───────────────────────
 
     function MeshIcon(props) {
@@ -10803,6 +11409,27 @@ window.__ModuleLoader__.load({
       ctx.slots.inject("main", () =>
         ctx.slots.register({ name: "main", key: PANEL_ID }, MeshApp),
       );
+      // 对话右侧 · Mesh 会话页签。
+      //
+      // sidebarRightTabs 是宿主较新版本才提供的可选服务：不能写进 exports.inject
+      // （老宿主上会一直等它，连整个 Mesh 工作台都不加载）。用 ctx.inject 等它就绪
+      // 再注册 —— 没有这个服务的宿主上这块静默跳过，别的功能照常。
+      try {
+        const registerMeshRightTab = (tabCtx) => {
+          const rightTabs = tabCtx.sidebarRightTabs;
+          if (!rightTabs || typeof rightTabs.register !== "function") return;
+          tabCtx.effect(() => rightTabs.register(meshSessionTabDefinition()), "mesh: 右侧会话页签类型");
+          tabCtx.slots.inject("sidebar.right.pane.tab", () =>
+            tabCtx.slots.register({ name: "sidebar.right.pane.tab", key: MESH_SESSION_TAB_ID }, MeshSessionTab),
+          );
+          tabCtx.logger?.info?.("mesh client: 已注册右侧 Mesh 会话页签");
+        };
+        if (typeof ctx.inject === "function") {
+          ctx.inject(["slots", "sidebarRightTabs"], registerMeshRightTab);
+        }
+      } catch (err) {
+        ctx.logger?.warn?.("mesh client: 右侧 Mesh 会话页签注册失败 " + String((err && err.message) || err));
+      }
       registerAtPeerSource(ctx);
       // 常驻层不走 slot 的生命周期：插件停用/热更时要自己把 body 上的 iframe 收掉。
       if (typeof ctx.effect === "function") {
@@ -10815,6 +11442,15 @@ window.__ModuleLoader__.load({
     exports.inject = inject;
     exports.__test = {
       MeshApp,
+      MeshSessionTab,
+      meshSessionTabDefinition,
+      meshSessionTargets,
+      meshSessionSummary,
+      meshTaskInSession,
+      sessionFlowModel,
+      sessionFlowStages,
+      sessionFlowTone,
+      SessionFlowDiagram,
       HomeView,
       HomeBoard,
       DispatchPanel,
