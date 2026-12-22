@@ -204,6 +204,160 @@ function rowsWithDividers(list, renderFn) {
   return out;
 }
 
+function safeMentionToken(raw) {
+  return String(raw || "").trim().replace(/\s+/g, "_");
+}
+
+function buildMentionItems(data, rawQuery) {
+  const q = String(rawQuery || "").trim().toLowerCase();
+  const self = (data && data.self) || {};
+  const agents = sortAgents((data && data.agents) || []);
+  const peers = Array.isArray(data && data.peers) ? data.peers : [];
+  const candidates = [];
+
+  const matchScore = (primaryTerms, secondaryTerms) => {
+    if (!q) return 0;
+    for (const term of primaryTerms) {
+      const t = String(term || "").toLowerCase();
+      if (!t) continue;
+      if (t === q) return 0;
+    }
+    for (const term of primaryTerms) {
+      const t = String(term || "").toLowerCase();
+      if (!t) continue;
+      if (t.startsWith(q)) return 1;
+    }
+    for (const term of primaryTerms) {
+      const t = String(term || "").toLowerCase();
+      if (!t) continue;
+      if (t.includes(q)) return 2;
+    }
+    for (const term of secondaryTerms) {
+      const t = String(term || "").toLowerCase();
+      if (!t) continue;
+      if (t.includes(q)) return 3;
+    }
+    return -1;
+  };
+
+  for (const a of agents) {
+    const st = stateView(a);
+    const isOffline = st.rank >= 4;
+    if (!q && isOffline) continue;
+    const name = String(a.label || a.agentId || a.kind || "agent");
+    const agentId = String(a.agentId || name);
+    const roles = Array.isArray(a.roles) ? a.roles.slice(0, 4).map(String) : [];
+    const primary = [name, agentId, a.kind || ""];
+    const secondary = [self.machine || "", "local", "本机", "mesh", a.note || "", ...roles];
+    const tier = matchScore(primary, secondary);
+    if (tier < 0) continue;
+
+    const descParts = [st.text, "本机", agentId];
+    if (roles.length) descParts.push(roles.slice(0, 2).join(" · "));
+    const token = safeMentionToken(name);
+    const noteParts = [
+      `[Mesh agent] peer="local" agent="${agentId}" name="${name}" status="${st.text}"`,
+    ];
+    if (a.delivery) noteParts.push(`delivery="${a.delivery}"`);
+    if (roles.length) noteParts.push(`roles="${roles.join(",")}"`);
+    if (st.badge === "warning" && st.reason) noteParts.push(`reason="${st.reason}"`);
+    const standbyHint = st.text === "待命" ? " (poll/inbox mode; may wait for manual pull)" : "";
+
+    candidates.push({
+      tier,
+      rank: st.rank,
+      localBias: 0,
+      item: {
+        id: `local:${agentId}`,
+        label: name,
+        description: descParts.filter(Boolean).join(" · "),
+        text: `@${token}`,
+        note: `${noteParts.join(" ")} -> Dispatch via mesh_run({ peer: "local", agent: "${agentId}", task: "..." })${standbyHint}.`,
+      },
+    });
+  }
+
+  for (const p of peers) {
+    if (!p) continue;
+    const peerName = String(p.machine || p.id || "");
+    if (!peerName) continue;
+    const online = p.online === true;
+    const peerAgents = Array.isArray(p.agents) ? p.agents : [];
+    const defaultAgent = String(p.defaultAgent || (peerAgents[0] && peerAgents[0].agentId) || "dsh:default");
+    const addr = p.host && p.port ? `${p.host}:${p.port}` : "";
+
+    if (q || online) {
+      const pTier = matchScore(
+        [peerName, p.id || ""],
+        [addr, "peer", "node", "对端", "mesh", ...peerAgents.flatMap((pa) => [pa.label || "", pa.agentId || ""])],
+      );
+      if (pTier >= 0) {
+        const descParts = [online ? "在线" : "离线", "对端节点"];
+        if (addr) descParts.push(addr);
+        descParts.push(`${peerAgents.length} agent`);
+        candidates.push({
+          tier: pTier,
+          rank: online ? 0 : 4,
+          localBias: 1,
+          item: {
+            id: `peer:${p.id || peerName}`,
+            label: peerName,
+            description: descParts.join(" · "),
+            text: `@${safeMentionToken(peerName)}`,
+            note: `[Mesh peer] peer="${peerName}" agent="${defaultAgent}" online=${online}${addr ? ` addr="${addr}"` : ""} -> Dispatch via mesh_run({ peer: "${peerName}", agent: "${defaultAgent}", task: "..." }).`,
+          },
+        });
+      }
+    }
+
+    if (online && (q || peerAgents.length > 1)) {
+      for (const pa of peerAgents) {
+        if (!pa || !pa.agentId) continue;
+        const paName = String(pa.label || pa.agentId);
+        const pst = stateView(pa);
+        const pRoles = Array.isArray(pa.roles) ? pa.roles.slice(0, 4).map(String) : [];
+        const paTier = matchScore(
+          [`${peerName}/${paName}`, paName, pa.agentId, `${peerName}/${pa.agentId}`],
+          [peerName, pa.kind || "", pa.note || "", "mesh", ...pRoles],
+        );
+        if (paTier < 0) continue;
+        const descParts = [pst.text, peerName, pa.agentId];
+        if (pRoles.length) descParts.push(pRoles.slice(0, 2).join(" · "));
+        candidates.push({
+          tier: paTier,
+          rank: pst.rank,
+          localBias: 2,
+          item: {
+            id: `peer:${p.id || peerName}:${pa.agentId}`,
+            label: `${peerName}/${paName}`,
+            description: descParts.filter(Boolean).join(" · "),
+            text: `@${safeMentionToken(peerName)}/${safeMentionToken(paName)}`,
+            note: `[Mesh agent] peer="${peerName}" agent="${pa.agentId}" name="${paName}" status="${pst.text}"${pRoles.length ? ` roles="${pRoles.join(",")}"` : ""} -> Dispatch via mesh_run({ peer: "${peerName}", agent: "${pa.agentId}", task: "..." }).`,
+          },
+        });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.localBias !== b.localBias) return a.localBias - b.localBias;
+    return a.item.label.localeCompare(b.item.label);
+  });
+
+  const seen = new Set();
+  const limit = q ? 16 : 12;
+  const out = [];
+  for (const c of candidates) {
+    if (seen.has(c.item.id)) continue;
+    seen.add(c.item.id);
+    out.push(c.item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 export default plugin.defineWindow((ctx) => {
   const Layout = ctx.GetService("Layout");
   let Http = null;
@@ -218,8 +372,12 @@ export default plugin.defineWindow((ctx) => {
   let loading = false;
   let error = "";
   let updatedAt = 0;
+  let lastFetchAttempt = 0;
   let started = false;
   let panelRef = null;
+
+  const MENTION_CACHE_MS = 15000;
+  const MENTION_RETRY_MS = 10000;
 
   const bump = () => {
     changed.Fire();
@@ -244,10 +402,12 @@ export default plugin.defineWindow((ctx) => {
     return JSON.parse(res.text || "{}");
   }
 
-  async function refresh() {
+  async function refresh(opts = {}) {
+    const silent = Boolean(opts && opts.silent);
     if (loading) return;
     loading = true;
-    bump();
+    lastFetchAttempt = Date.now();
+    if (!silent) bump();
     try {
       data = await fetchMeshState();
       error = "";
@@ -259,6 +419,25 @@ export default plugin.defineWindow((ctx) => {
       bump();
     }
   }
+
+  if (typeof ctx.AddMentionProvider === "function") {
+    ctx.AddMentionProvider({
+      id: "mesh-agents",
+      label: "Mesh",
+      icon: "branch",
+      query: (text) => {
+        const now = Date.now();
+        const stale = !data || now - updatedAt > MENTION_CACHE_MS;
+        if (stale && !loading && now - lastFetchAttempt > MENTION_RETRY_MS) {
+          void refresh({ silent: true });
+        }
+        return buildMentionItems(data, text);
+      },
+    });
+  }
+
+  started = true;
+  void refresh({ silent: true });
 
   ctx.AddCommand({
     id: "open-panel",
