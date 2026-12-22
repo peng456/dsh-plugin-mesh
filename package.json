@@ -48,7 +48,8 @@
     "LICENSE",
     "install.sh",
     "dsh-skills",
-    "agy-plugin"
+    "agy-plugin",
+    "opencode-plugin"
   ],
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",

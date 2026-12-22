@@ -1,0 +1,14 @@
+{
+  "name": "opencode-plugin-dsh-mesh",
+  "version": "0.5.118",
+  "type": "module",
+  "description": "Mesh panel plugin for OpenCode Desktop (reads local daemon-node /mesh/v1/ui/data).",
+  "exports": {
+    ".": "./src/index.js",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "src",
+    "gui"
+  ]
+}
