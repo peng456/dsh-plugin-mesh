@@ -100,6 +100,18 @@ function hasBin(name) {
     const next = { type: "stdio", command: nodeBin, args: baseArgs("claude-code"), ...(cur?.env ? { env: cur.env } : {}) };
     if (JSON.stringify(cur) === JSON.stringify(next)) done("claude-code", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("claude-code", "updated", file); }
+    const schedSrc = join(pkgRoot, "claude-plugin", "scheduled-tasks", "mesh-inbox-poll", "SKILL.md");
+    const schedDst = join(HOME, ".claude", "scheduled-tasks", "mesh-inbox-poll", "SKILL.md");
+    if (existsSync(schedSrc)) {
+      const want = readFileSync(schedSrc, "utf8");
+      const curSched = existsSync(schedDst) ? readFileSync(schedDst, "utf8") : "";
+      if (want !== curSched) {
+        if (!DRY) { mkdirSync(dirname(schedDst), { recursive: true }); writeFileSync(schedDst, want); }
+        done("claude-code-routine", "updated", schedDst);
+      } else {
+        done("claude-code-routine", "unchanged", schedDst);
+      }
+    }
   } else done("claude-code", "skipped", "未安装");
 }
 
