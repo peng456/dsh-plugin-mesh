@@ -1,8 +1,13 @@
 import plugin from "@opencode/plugin";
 import ui from "@opencode/ui";
 
-const MESH_UI_URL = "http://127.0.0.1:45917/mesh/v1/ui";
-const MESH_DATA_URL = "http://127.0.0.1:45917/mesh/v1/ui/data";
+const MESH_BASE_URL = "http://127.0.0.1:45917";
+const MESH_UI_URL = `${MESH_BASE_URL}/mesh/v1/ui`;
+const MESH_DATA_URL = `${MESH_BASE_URL}/mesh/v1/ui/data`;
+const MESH_SCAN_URL = `${MESH_BASE_URL}/mesh/v1/scan`;
+const MESH_SCAN_RANGES_URL = `${MESH_BASE_URL}/mesh/v1/scan-ranges`;
+const MESH_ALIAS_URL = `${MESH_BASE_URL}/mesh/v1/agent-alias`;
+const ROLE_PRESETS = ["前端", "后端", "审查", "调研", "运维", "文档", "测试", "设计"];
 
 function initial(name) {
   const s = String(name || "?").trim();
@@ -115,7 +120,8 @@ function statTile(value, label, valueColor = "text-strong") {
   );
 }
 
-function agentRow(a, detailed = false) {
+function agentRow(a, opts = {}) {
+  const detailed = Boolean(opts.detailed);
   const st = stateView(a);
   const name = a.label || a.agentId || a.kind || "agent";
   const roles = Array.isArray(a.roles) ? a.roles.slice(0, 4) : [];
@@ -150,7 +156,15 @@ function agentRow(a, detailed = false) {
       statusDot(st.dot, 7),
       ui.text(st.text, { size: 11, color: st.badge === "success" ? "text-strong" : "text-weak", noWrap: true }),
     ]),
-  ]);
+    opts.onEdit
+      ? ui.button({
+        text: opts.editing ? "收起" : "编辑",
+        size: "small",
+        variant: "ghost",
+        onPress: opts.onEdit,
+      })
+      : null,
+  ].filter(Boolean));
 }
 
 function peerRow(p) {
@@ -181,7 +195,7 @@ function taskRow(t) {
   const who = isIn ? (t.fromMachine || t.fromAgent || "对端") : (t.toMachine || t.toAgent || "目标");
   const age = shortAge(t.at || t.receivedAt || t.ts);
   const status = t.status ? String(t.status) : "";
-  const statusVariant = status === "error" || status === "failed" ? "danger" : status === "done" || status === "ok" ? "success" : "subtle";
+  const statusVariant = status === "error" || status === "failed" ? "danger" : status === "done" || status === "ok" || status === "200" ? "success" : "subtle";
 
   return ui.col({ w: "full", gap: 3, py: 2 }, [
     ui.row({ w: "full", align: "center", gap: 6 }, [
@@ -366,6 +380,9 @@ export default plugin.defineWindow((ctx) => {
   try { System = ctx.GetService("System"); } catch { /* ignore */ }
 
   const changed = ctx.CreateSignal();
+  const scanEditor = typeof ctx.CreateEditor === "function" ? ctx.CreateEditor("") : null;
+  const labelEditor = typeof ctx.CreateEditor === "function" ? ctx.CreateEditor("") : null;
+  const noteEditor = typeof ctx.CreateEditor === "function" ? ctx.CreateEditor("") : null;
 
   let tab = "home"; // home | agents | tasks
   let data = null;
@@ -373,7 +390,13 @@ export default plugin.defineWindow((ctx) => {
   let error = "";
   let updatedAt = 0;
   let lastFetchAttempt = 0;
-  let started = false;
+  let scanning = false;
+  let scanMsg = "";
+  let scanIsErr = false;
+  let editingAgentId = "";
+  let editingRoles = [];
+  let savingAlias = false;
+  let aliasMsg = "";
   let panelRef = null;
 
   const MENTION_CACHE_MS = 15000;
@@ -384,22 +407,25 @@ export default plugin.defineWindow((ctx) => {
     try { if (panelRef && typeof panelRef.Refresh === "function") panelRef.Refresh(); } catch { /* ignore */ }
   };
 
-  async function fetchMeshState() {
+  async function requestJson(url, opts = {}) {
     if (!Http || typeof Http.FetchAsync !== "function") {
       throw new Error("未授予 Http 服务权限（请确认 plugin.toml 包含 capabilities = [\"network\"] 并重启 OpenCode）");
     }
     const res = await Http.FetchAsync({
-      url: MESH_DATA_URL,
-      method: "GET",
-      timeout: 5,
+      url,
+      method: opts.method || "GET",
+      ...(opts.json !== undefined ? { json: opts.json } : {}),
+      timeout: opts.timeout || 5,
     });
-    if (!res || !res.ok) {
+    const body = res && res.json !== undefined && res.json !== null ? res.json : (() => {
+      try { return JSON.parse((res && res.text) || "{}"); } catch { return {}; }
+    })();
+    if (!res || !res.ok || body.ok === false) {
       const status = res && typeof res.status === "number" ? res.status : 0;
-      const detail = (res && res.error) || (status ? `HTTP ${status}` : "连接被拒绝或超时");
+      const detail = body.error || (res && res.error) || (status ? `HTTP ${status}` : "连接被拒绝或超时");
       throw new Error(detail);
     }
-    if (res.json !== undefined && res.json !== null) return res.json;
-    return JSON.parse(res.text || "{}");
+    return body;
   }
 
   async function refresh(opts = {}) {
@@ -409,13 +435,106 @@ export default plugin.defineWindow((ctx) => {
     lastFetchAttempt = Date.now();
     if (!silent) bump();
     try {
-      data = await fetchMeshState();
+      const next = await requestJson(MESH_DATA_URL);
+      data = next;
       error = "";
       updatedAt = Date.now();
+      if (scanEditor && !scanEditor.Text() && Array.isArray(next.scanRanges) && next.scanRanges.length) {
+        scanEditor.SetText(next.scanRanges.join(", "));
+      }
     } catch (err) {
       error = String((err && err.message) || err || "未知连接错误");
     } finally {
       loading = false;
+      bump();
+    }
+  }
+
+  async function runScan(rawRanges) {
+    if (scanning) return;
+    scanning = true;
+    scanMsg = "正在探测网段…";
+    scanIsErr = false;
+    bump();
+    try {
+      const out = await requestJson(MESH_SCAN_URL, {
+        method: "POST",
+        json: { ranges: String(rawRanges || "").trim() },
+        timeout: 15,
+      });
+      scanIsErr = false;
+      scanMsg = `已扫描 ${out.scanned || 0} 个地址，命中 ${out.found || 0} 台`;
+      await refresh({ silent: true });
+    } catch (err) {
+      scanIsErr = true;
+      scanMsg = String((err && err.message) || err || "扫描失败");
+      bump();
+    } finally {
+      scanning = false;
+      bump();
+    }
+  }
+
+  async function clearScanRanges() {
+    if (scanning) return;
+    scanning = true;
+    scanIsErr = false;
+    scanMsg = "";
+    bump();
+    try {
+      await requestJson(MESH_SCAN_RANGES_URL, { method: "POST", json: { ranges: "" }, timeout: 5 });
+      if (scanEditor) scanEditor.SetText("");
+      scanMsg = "已恢复自动网段扫描";
+      await refresh({ silent: true });
+    } catch (err) {
+      scanIsErr = true;
+      scanMsg = String((err && err.message) || err || "清空失败");
+    } finally {
+      scanning = false;
+      bump();
+    }
+  }
+
+  function startEditAgent(a) {
+    const aid = String((a && a.agentId) || "");
+    if (!aid) return;
+    if (editingAgentId === aid) {
+      editingAgentId = "";
+      aliasMsg = "";
+      bump();
+      return;
+    }
+    editingAgentId = aid;
+    editingRoles = Array.isArray(a.roles) ? [...a.roles] : [];
+    aliasMsg = "";
+    if (labelEditor) labelEditor.SetText(String(a.label || ""));
+    if (noteEditor) noteEditor.SetText(String(a.note || ""));
+    bump();
+  }
+
+  async function saveAlias({ reset = false } = {}) {
+    if (!editingAgentId || savingAlias) return;
+    savingAlias = true;
+    aliasMsg = "";
+    bump();
+    try {
+      const payload = reset
+        ? { agentId: editingAgentId, label: "", roles: [], note: "" }
+        : {
+          agentId: editingAgentId,
+          label: labelEditor ? labelEditor.Text() : "",
+          roles: editingRoles,
+          note: noteEditor ? noteEditor.Text() : "",
+        };
+      await requestJson(MESH_ALIAS_URL, { method: "POST", json: payload, timeout: 5 });
+      editingAgentId = "";
+      aliasMsg = "";
+      await refresh({ silent: true });
+    } catch (err) {
+      aliasMsg = String((err && err.message) || err || "保存失败");
+      bump();
+    } finally {
+      savingAlias = false;
       bump();
     }
   }
@@ -436,7 +555,6 @@ export default plugin.defineWindow((ctx) => {
     });
   }
 
-  started = true;
   void refresh({ silent: true });
 
   ctx.AddCommand({
@@ -454,15 +572,28 @@ export default plugin.defineWindow((ctx) => {
     id: "main",
     title: "Mesh 工作台",
     render: (view) => {
-      if (!started) {
-        started = true;
-        void refresh();
-      }
-      const key = `${changed.Version()}:${tab}:${loading}:${Boolean(data)}:${error}`;
+      const key = [
+        changed.Version(),
+        tab,
+        loading,
+        Boolean(data),
+        error,
+        scanning,
+        scanMsg,
+        editingAgentId,
+        editingRoles.join(","),
+        savingAlias,
+        aliasMsg,
+        scanEditor ? scanEditor.Version() : 0,
+        labelEditor ? labelEditor.Version() : 0,
+        noteEditor ? noteEditor.Version() : 0,
+      ].join(":");
+
       return view.Memo("mesh-panel", key, () => {
         const self = (data && data.self) || {};
         const agents = sortAgents((data && data.agents) || []);
         const peers = Array.isArray(data && data.peers) ? data.peers : [];
+        const savedRanges = Array.isArray(data && data.scanRanges) ? data.scanRanges : [];
         const inbound = (Array.isArray(data && data.inbound) ? data.inbound : []).map((t) => ({ ...t, _dir: "in" }));
         const outbound = (Array.isArray(data && data.outbound) ? data.outbound : []).map((t) => ({ ...t, _dir: "out" }));
         const tasks = [...inbound, ...outbound].sort((a, b) => Date.parse(b.at || "") - Date.parse(a.at || ""));
@@ -555,7 +686,7 @@ export default plugin.defineWindow((ctx) => {
           );
 
           const preview = agents.slice(0, 6);
-          const agentRows = rowsWithDividers(preview, (a) => agentRow(a, false));
+          const agentRows = rowsWithDividers(preview, (a) => agentRow(a));
           items.push(
             card([
               ui.row({ w: "full", align: "center", gap: 6 }, [
@@ -566,7 +697,7 @@ export default plugin.defineWindow((ctx) => {
               ...(agentRows.length ? agentRows : [ui.text(loading ? "正在读取本机 agent…" : "暂无注册 agent", { size: 11, color: "text-weak" })]),
               ...(agents.length > preview.length
                 ? [ui.button({
-                  text: `查看全部 ${agents.length} 个 agent`,
+                  text: `查看全部 ${agents.length} 个 agent（支持改名 / 贴标签）`,
                   size: "small",
                   variant: "ghost",
                   onPress: view.Handler(() => { tab = "agents"; bump(); }),
@@ -576,6 +707,47 @@ export default plugin.defineWindow((ctx) => {
           );
 
           const peerRows = rowsWithDividers(peers, peerRow);
+          const scanNodes = [];
+          if (scanEditor) {
+            scanNodes.push(
+              ui.row({ w: "full", align: "center", gap: 6 }, [
+                ui.field({
+                  editor: scanEditor,
+                  grow: 1,
+                  size: "small",
+                  placeholder: "自动网段，或填 192.168.1.0/24, 10.0.0.0/24",
+                  onSubmit: view.Handler(() => { void runScan(scanEditor.Text()); }),
+                }),
+                ui.button({
+                  text: "扫描",
+                  size: "small",
+                  loading: scanning,
+                  onPress: view.Handler(() => { void runScan(scanEditor.Text()); }),
+                }),
+                savedRanges.length
+                  ? ui.button({
+                    text: "清空",
+                    size: "small",
+                    variant: "ghost",
+                    disabled: scanning,
+                    onPress: view.Handler(() => { void clearScanRanges(); }),
+                  })
+                  : null,
+              ].filter(Boolean)),
+            );
+          }
+          if (savedRanges.length) {
+            scanNodes.push(
+              ui.row({ w: "full", align: "center", gap: 4, wrap: true }, [
+                ui.text("已固定网段：", { size: 10, color: "text-weak" }),
+                ...savedRanges.map((r) => ui.badge({ text: String(r), variant: "subtle" })),
+              ]),
+            );
+          }
+          if (scanMsg) {
+            scanNodes.push(ui.text(scanMsg, { size: 10, color: scanIsErr ? "status-danger" : "text-weak" }));
+          }
+
           items.push(
             card([
               ui.row({ w: "full", align: "center", gap: 6 }, [
@@ -583,6 +755,7 @@ export default plugin.defineWindow((ctx) => {
                 ui.spacer(),
                 ui.text(`${onlinePeers} / ${peers.length} 在线`, { size: 10, color: "text-weak" }),
               ]),
+              ...scanNodes,
               ...(peerRows.length ? peerRows : [ui.text(loading ? "正在读取对端节点…" : "暂无发现的对端节点", { size: 11, color: "text-weak" })]),
             ]),
           );
@@ -591,7 +764,7 @@ export default plugin.defineWindow((ctx) => {
             items.push(
               ui.row({ w: "full", justify: "end" }, [
                 ui.button({
-                  text: "打开完整管理页（改名 / 角色 / 扫描）",
+                  text: "在浏览器打开网页版",
                   size: "small",
                   variant: "ghost",
                   onPress: view.Handler(() => { System.OpenExternal(MESH_UI_URL); }),
@@ -600,7 +773,50 @@ export default plugin.defineWindow((ctx) => {
             );
           }
         } else if (tab === "agents") {
-          const allRows = rowsWithDividers(agents, (a) => agentRow(a, true));
+          const allRows = [];
+          for (let i = 0; i < agents.length; i += 1) {
+            const a = agents[i];
+            if (i > 0) allRows.push(ui.divider({}));
+            const isEditing = Boolean(a.agentId && editingAgentId === a.agentId);
+            allRows.push(agentRow(a, {
+              detailed: true,
+              editing: isEditing,
+              onEdit: a.agentId ? view.Handler(() => startEditAgent(a)) : null,
+            }));
+            if (isEditing) {
+              const roleBtns = ROLE_PRESETS.map((r) => {
+                const active = editingRoles.includes(r);
+                return ui.button({
+                  text: r,
+                  size: "small",
+                  variant: active ? "primary" : "outline",
+                  onPress: view.Handler(() => {
+                    if (editingRoles.includes(r)) editingRoles = editingRoles.filter((x) => x !== r);
+                    else if (editingRoles.length < 6) editingRoles = [...editingRoles, r];
+                    bump();
+                  }),
+                });
+              });
+              allRows.push(
+                card([
+                  labelEditor
+                    ? ui.field({ editor: labelEditor, w: "full", size: "small", placeholder: "显示名（如 Codex 后端）" })
+                    : null,
+                  ui.row({ w: "full", gap: 4, wrap: true }, roleBtns),
+                  noteEditor
+                    ? ui.field({ editor: noteEditor, w: "full", size: "small", placeholder: "给大模型路由看的分工备注（可选）" })
+                    : null,
+                  aliasMsg ? ui.text(aliasMsg, { size: 10, color: "status-danger" }) : null,
+                  ui.row({ w: "full", gap: 6 }, [
+                    ui.button({ text: "保存", size: "small", variant: "primary", loading: savingAlias, onPress: view.Handler(() => { void saveAlias(); }) }),
+                    ui.button({ text: "恢复默认", size: "small", variant: "outline", disabled: savingAlias, onPress: view.Handler(() => { void saveAlias({ reset: true }); }) }),
+                    ui.spacer(),
+                    ui.button({ text: "取消", size: "small", variant: "ghost", disabled: savingAlias, onPress: view.Handler(() => { editingAgentId = ""; aliasMsg = ""; bump(); }) }),
+                  ]),
+                ].filter(Boolean), { fill: "bg-base", pad: 8, gap: 6 }),
+              );
+            }
+          }
           items.push(
             card([
               ui.row({ w: "full", align: "center", gap: 6 }, [
