@@ -1,0 +1,47 @@
+{
+  "name": "dsh-mesh-cursor",
+  "displayName": "DSH Mesh",
+  "description": "Mesh 局域网多 Agent 工作台：在 Cursor IDE 内实时查看节点、@ 复制、快捷派发并接收 cursor:desktop 通知。",
+  "version": "0.5.118",
+  "publisher": "dsh",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "dshMesh",
+          "title": "Mesh 工作台",
+          "icon": "media/mesh.svg"
+        }
+      ]
+    },
+    "views": {
+      "dshMesh": [
+        {
+          "type": "webview",
+          "id": "dshMesh.workbench",
+          "name": "节点与任务"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "dshMesh.openPanel",
+        "title": "Mesh: 打开工作台面板"
+      },
+      {
+        "command": "dshMesh.refresh",
+        "title": "Mesh: 刷新状态"
+      }
+    ]
+  }
+}

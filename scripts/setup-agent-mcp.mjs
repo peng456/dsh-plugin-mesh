@@ -214,6 +214,18 @@ function hasBin(name) {
     const cur = (cfg.mcpServers || {}).mesh;
     if (JSON.stringify(cur) === JSON.stringify(next)) done("workbuddy", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("workbuddy", "updated", file); }
+    const wbSkillSrc = join(pkgRoot, "workbuddy-skill", "mesh-inbox-poll", "SKILL.md");
+    const wbSkillDst = join(HOME, ".workbuddy", "skills", "mesh-inbox-poll", "SKILL.md");
+    if (existsSync(wbSkillSrc)) {
+      const want = readFileSync(wbSkillSrc, "utf8");
+      const curWb = existsSync(wbSkillDst) ? readFileSync(wbSkillDst, "utf8") : "";
+      if (want !== curWb) {
+        if (!DRY) { mkdirSync(dirname(wbSkillDst), { recursive: true }); writeFileSync(wbSkillDst, want); }
+        done("workbuddy-skill", "updated", wbSkillDst);
+      } else {
+        done("workbuddy-skill", "unchanged", wbSkillDst);
+      }
+    }
   } else done("workbuddy", "skipped", "未安装");
 }
 
