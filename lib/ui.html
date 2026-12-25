@@ -136,6 +136,18 @@
     </div>
   </section>
 
+  <section id="webPanelSection" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <h2 style="margin:0">实机 WebUI <span class="tag ok" id="webPanelTitle">已连接</span></h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="webPanelReload">刷新</button>
+        <button id="webPanelExt">新窗口</button>
+        <button id="webPanelClose" class="danger">关闭视图</button>
+      </div>
+    </div>
+    <iframe id="webPanelFrame" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:8px;background:#fff" sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-downloads"></iframe>
+  </section>
+
   <section>
     <h2>最近消息 <input class="filter" id="filter" placeholder="过滤…"></h2>
     <div class="cols">
@@ -517,7 +529,16 @@ document.addEventListener("click", async (e) => {
     try {
       const r = await api("/mesh/v1/ui/web-open", { peer: peer || "local", agent: agent || "" });
       if (r && r.ok && r.url) {
-        window.open(r.url, "_blank", "noopener");
+        const sec = $("webPanelSection");
+        const frame = $("webPanelFrame");
+        const title = $("webPanelTitle");
+        sec.style.display = "block";
+        sec.dataset.peer = peer || "local";
+        sec.dataset.agent = r.agentId || agent || "";
+        sec.dataset.url = r.url;
+        title.textContent = (r.label || "WebUI") + " (" + (r.peer || peer || "local") + ")";
+        frame.src = r.url;
+        sec.scrollIntoView({ behavior: "smooth", block: "start" });
       } else {
         $("sendResult").innerHTML = '<span class="tag bad">打开 WebUI 失败</span> ' + esc((r && r.error) || "");
       }
@@ -526,6 +547,23 @@ document.addEventListener("click", async (e) => {
     }
   }
 });
+
+$("webPanelReload").onclick = () => {
+  const sec = $("webPanelSection");
+  if (sec.dataset.url) $("webPanelFrame").src = sec.dataset.url;
+};
+$("webPanelExt").onclick = () => {
+  const sec = $("webPanelSection");
+  if (sec.dataset.url) window.open(sec.dataset.url, "_blank", "noopener");
+};
+$("webPanelClose").onclick = async () => {
+  const sec = $("webPanelSection");
+  const peer = sec.dataset.peer || "local";
+  const agent = sec.dataset.agent || "";
+  $("webPanelFrame").removeAttribute("src");
+  sec.style.display = "none";
+  await api("/mesh/v1/ui/web-close", { peer, agent }).catch(() => {});
+};
 
 tick();
 </script>
