@@ -1,0 +1,41 @@
+{
+  "display_name": "Mesh",
+  "description": "Live push UDS bridge between Antigravity desktop and local mesh daemon-node, WebUI tunnel (DSH & LAN Mobile), and multi-agent Task Architect orchestration.",
+  "command": "/Users/zhanglipeng/sdk/node/bin/node",
+  "args": [
+    "/Users/zhanglipeng/mesh/plugin/lib/node/agy-bridge.mjs",
+    "--profile",
+    "desktop",
+    "--surface",
+    "desktop"
+  ],
+  "restart_policy": "always",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "Mesh",
+    "views": [
+      {
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "path": "/",
+        "title": "Mesh"
+      }
+    ]
+  },
+  "env": {
+    "DSH_HOME": "/Users/zhanglipeng/.dsh"
+  },
+  "agent_permissions": {
+    "access_grants": [
+      "mcp(mesh/mesh_run)",
+      "mcp(mesh/mesh_fanout)",
+      "mcp(mesh/mesh_wait)",
+      "mcp(mesh/mesh_web_url)",
+      "mcp(mesh/mesh_peers)",
+      "mcp(mesh/mesh_tasks)",
+      "mcp(mesh/mesh_sessions)",
+      "mcp(mesh/mesh_inbox_peek)",
+      "mcp(mesh/mesh_inbox_claim)",
+      "mcp(mesh/mesh_inbox_ack)"
+    ]
+  }
+}

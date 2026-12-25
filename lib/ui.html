@@ -353,10 +353,17 @@ function render(raw) {
     (d.daemons || []).map((x) => ({ ...x, reachable: rtag(x.reachable), lastActivity: x.lastActivity ? agoMs(x.lastActivity) + "前" : "-", startedAt: x.startedAt ? agoMs(x.startedAt) : "-" })),
   );
 
-  $("peersBox").innerHTML = tbl(
-    [["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"]],
-    d.peers.map((p) => ({ ...p, online: tag(p.online), agents: (p.agents || []).join(", ") || "-" })),
-  );
+  const localWebBtns = Array.isArray(raw.self?.webApps) && raw.self.webApps.length
+    ? '<div style="margin:0 0 8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="muted">本机 WebUI：</span>' +
+      raw.self.webApps.map((w) => '<button data-web-open="' + esc("local|" + w.agentId) + '">🌐 ' + esc(w.label || w.agentId) + "</button>").join("") +
+      "</div>"
+    : "";
+  $("peersBox").innerHTML =
+    localWebBtns +
+    tbl(
+      [["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"], ["web", "WebUI", "", (r) => (r._online ? '<button data-web-open="' + esc(r.machine + "|") + '">打开 WebUI</button>' : "-")]],
+      d.peers.map((p) => ({ ...p, _online: Boolean(p.online), online: tag(p.online), agents: (p.agents || []).join(", ") || "-" })),
+    );
 
   const f = $("filter").value.trim().toLowerCase();
   const pass = (t) => !f || [t.id, t.from, t.fromMachine, t.toAgent, t.toMachine, t.task, t.status].join(" ").toLowerCase().includes(f);
@@ -501,6 +508,22 @@ document.addEventListener("click", async (e) => {
     d.disabled = false;
     if (!r.ok) $("sendResult").innerHTML = '<span class="tag bad">daemon ' + action + " 失败</span> " + esc(r.error || r.out || "");
     tick();
+    return;
+  }
+  const wb = e.target.closest("[data-web-open]");
+  if (wb) {
+    const [peer, agent] = (wb.getAttribute("data-web-open") || "local|").split("|");
+    wb.disabled = true;
+    try {
+      const r = await api("/mesh/v1/ui/web-open", { peer: peer || "local", agent: agent || "" });
+      if (r && r.ok && r.url) {
+        window.open(r.url, "_blank", "noopener");
+      } else {
+        $("sendResult").innerHTML = '<span class="tag bad">打开 WebUI 失败</span> ' + esc((r && r.error) || "");
+      }
+    } finally {
+      wb.disabled = false;
+    }
   }
 });
 
