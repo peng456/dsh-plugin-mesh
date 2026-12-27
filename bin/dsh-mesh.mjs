@@ -17,6 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonAlive, ensureDaemon, readDaemonHealth, stopDaemon } from "../lib/node/ensure-daemon.mjs";
 import { readNodeManifestFrom } from "../lib/node/manifest.js";
+import { resolveMeshPaths } from "../lib/node/paths.mjs";
 import { getWorkbench } from "../lib/node/client.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -45,13 +46,13 @@ function printHelp() {
   dsh-mesh mcp [--profile desktop] [--kind <kind>] [--surface <s>] [--upstream]
       启动 MCP stdio server（供任意支持 stdio MCP 的宿主调用）。
 
-  dsh-mesh daemon <start|stop|status> [--profile desktop] [--dsh-home ~/.dsh] [--port 45917]
-      管理独立常驻的本机 daemon-node（无需启动 DSH Desktop）。
+  dsh-mesh daemon <start|stop|status> [--mesh-home ~/.mesh] [--profile desktop] [--port 45917]
+      管理独立常驻的本机共享 daemon-node（默认目录 ~/.mesh，无需启动 DSH Desktop）。
 
   dsh-mesh probe
       探测本机已安装的桌面端与 CLI agent 及双工/接入能力。
 
-  dsh-mesh status [--profile desktop] [--dsh-home ~/.dsh]
+  dsh-mesh status [--mesh-home ~/.mesh] [--profile desktop]
       查看本机 daemon-node 健康态、已注册 agents 和在线对端。
 
   dsh-mesh --help | --version
@@ -77,19 +78,18 @@ function runScript(relPath, args = []) {
 
 async function cmdDaemon() {
   const action = rest[0] && !rest[0].startsWith("-") ? rest[0] : "status";
-  const profile = getArg(rest, "profile", process.env.MESH_PROFILE || "desktop");
-  const dshHome = getArg(rest, "dsh-home", process.env.DSH_HOME || join(homedir(), ".dsh"));
+  const paths = resolveMeshPaths({ argv: rest });
   const port = Number(getArg(rest, "port", "45917")) || 45917;
-  const profileDir = join(dshHome, "profiles", profile);
-  const manifest = readNodeManifestFrom({ dshHome, profileDir });
-  const socketPath = getArg(rest, "socket", manifest?.socketPath || join(profileDir, "mesh", "daemon-node.sock"));
+  const manifest = readNodeManifestFrom(paths.manifestReadOpts);
+  const socketPath = getArg(rest, "socket", manifest?.socketPath || paths.defaultSocket);
   const activePort = Number(manifest?.port) || port;
 
   if (action === "start") {
     const res = await ensureDaemon({
       socketPath,
-      profile,
-      dshHome,
+      profile: paths.profile,
+      meshHome: paths.meshHome,
+      dshHome: paths.mode.startsWith("dsh") ? paths.dshHome : "",
       port: activePort,
       announce: true,
       scan: true,
@@ -131,12 +131,10 @@ async function cmdDaemon() {
 }
 
 async function cmdStatus() {
-  const profile = getArg(rest, "profile", process.env.MESH_PROFILE || "desktop");
-  const dshHome = getArg(rest, "dsh-home", process.env.DSH_HOME || join(homedir(), ".dsh"));
-  const profileDir = join(dshHome, "profiles", profile);
-  const manifest = readNodeManifestFrom({ dshHome, profileDir });
+  const paths = resolveMeshPaths({ argv: rest });
+  const manifest = readNodeManifestFrom(paths.manifestReadOpts);
   if (!manifest) {
-    console.log(`本机节点：未发现有效 node.json（dshHome=${dshHome}, profile=${profile}）`);
+    console.log(`本机节点：未发现有效 node.json（meshRoot=${paths.meshRoot}）`);
     console.log("提示：可运行 dsh-mesh daemon start 或 dsh-mesh install");
     return 1;
   }

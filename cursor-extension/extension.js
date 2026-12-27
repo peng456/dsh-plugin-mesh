@@ -38,8 +38,10 @@ function fetchJson(pathname, method = "GET", body = null) {
 }
 
 function readSocketPath() {
+  const meshHome = process.env.MESH_HOME || path.join(os.homedir(), ".mesh");
   const dshHome = process.env.DSH_HOME || path.join(os.homedir(), ".dsh");
   const candidates = [
+    path.join(meshHome, "node.json"),
     path.join(dshHome, "mesh", "node.json"),
     path.join(dshHome, "profiles", "desktop", "mesh", "node.json"),
   ];

@@ -24,29 +24,31 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { ensureDaemon } from "../lib/node/ensure-daemon.mjs";
+import { migrateLegacyMeshFiles, resolveMeshPaths } from "../lib/node/paths.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(here, "..");
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
-const profileIdx = args.indexOf("--profile");
-const profile = profileIdx >= 0 ? args[profileIdx + 1] : "desktop";
+const paths = resolveMeshPaths({ argv: args });
+const profile = paths.profile;
+const meshHome = paths.meshHome || paths.meshRoot;
+const runtimeDir = join(meshHome, "runtime");
 const HOME = homedir();
 // 优先用稳定的 sdk/node/bin/node 软链（和之前手动/CLI 写入的路径一致，避免每次重跑都判"变了"）
 const stableNode = join(HOME, "sdk", "node", "bin", "node");
 const nodeBin = existsSync(stableNode) ? stableNode : process.execPath;
-const installedRoot = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh");
-const effectiveRoot = existsSync(join(installedRoot, "lib", "node", "mcp-server.js")) ? installedRoot : pkgRoot;
+const effectiveRoot = runtimeDir;
 const server = join(effectiveRoot, "lib", "node", "mcp-server.js");
 const agyBridge = join(effectiveRoot, "lib", "node", "agy-bridge.mjs");
 const hookInboxScript = join(effectiveRoot, "lib", "node", "mesh-hook-inbox.mjs");
-const agyPluginDir = existsSync(join(effectiveRoot, "plugin.json"))
-  ? effectiveRoot
-  : existsSync(join(effectiveRoot, "agy-plugin"))
-    ? join(effectiveRoot, "agy-plugin")
+const agyPluginDir = existsSync(join(pkgRoot, "plugin.json"))
+  ? pkgRoot
+  : existsSync(join(pkgRoot, "agy-plugin"))
+    ? join(pkgRoot, "agy-plugin")
     : pkgRoot;
 const pkgVersion = (() => {
-  try { return JSON.parse(readFileSync(join(effectiveRoot, "package.json"), "utf8")).version || "0.0.0"; } catch { return "0.0.0"; }
+  try { return JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")).version || "0.0.0"; } catch { return "0.0.0"; }
 })();
 const baseArgs = (kind) => [server, "--profile", profile, "--kind", kind];
 
@@ -91,6 +93,56 @@ function writeJson(file, obj) {
 }
 const report = [];
 function done(app, status, detail = "") { report.push({ app, status, detail }); }
+
+// ── 共享底座 ~/.mesh（仅从旧 DSH 目录无损迁移 + 部署共享 runtime 副本）──
+{
+  const RUNTIME_ITEMS = [
+    "package.json",
+    "bin",
+    "lib",
+    "scripts",
+    "plugin.json",
+    "mcp_config.json",
+    "rules",
+    "skills",
+    "assets",
+    "sidecars",
+    ".claude-plugin",
+    "gemini-extension.json",
+    "cursor-extension",
+    "opencode-plugin",
+    "workbuddy-skill",
+    "claude-plugin",
+  ];
+  if (!DRY) {
+    const migrated = migrateLegacyMeshFiles(meshHome, paths.legacyDirs);
+    if (migrated.length) done("dsh-migrate", "migrated", `${migrated.length} 个文件 → ${meshHome}`);
+    mkdirSync(runtimeDir, { recursive: true });
+    for (const item of RUNTIME_ITEMS) {
+      const src = join(pkgRoot, item);
+      if (!existsSync(src)) continue;
+      cpSync(src, join(runtimeDir, item), { recursive: true, force: true });
+    }
+    done("mesh-runtime", "updated", runtimeDir);
+  } else {
+    done("mesh-runtime", "dry-run", `${runtimeDir}（非 dry-run 时部署共享 runtime 并从旧 DSH 迁移）`);
+  }
+  // 仅当 DSH bridge.json 已存在且仍指向旧 ~/.dsh/profiles/<profile>/mesh/daemon-node.sock 时迁移。
+  const dshBridgeFile = join(paths.profileDir, "mesh", "bridge.json");
+  const oldDshSocket = join(paths.profileDir, "mesh", "daemon-node.sock");
+  const newSocket = join(meshHome, "daemon-node.sock");
+  if (existsSync(dshBridgeFile)) {
+    const bridgeCfg = readJson(dshBridgeFile);
+    if (bridgeCfg.socket === oldDshSocket && oldDshSocket !== newSocket) {
+      bridgeCfg.socket = newSocket;
+      bridgeCfg.at = Date.now();
+      writeJson(dshBridgeFile, bridgeCfg);
+      done("dsh-bridge", DRY ? "dry-run" : "updated", `${dshBridgeFile} → ${newSocket}`);
+    } else {
+      done("dsh-bridge", "unchanged", dshBridgeFile);
+    }
+  }
+}
 
 function hasBin(name) {
   const r = spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" });
@@ -241,7 +293,7 @@ function hasBin(name) {
       }
     }
     // hooks.json：幂等注册 beforeSubmitPrompt / stop（仅维护含 mesh-hook-inbox.mjs 的条目）
-    if (existsSync(hookInboxScript)) {
+    if (DRY || existsSync(hookInboxScript)) {
       const hooksFile = join(HOME, ".cursor", "hooks.json");
       const hooksCfg = readJson(hooksFile);
       hooksCfg.hooks ||= {};
@@ -304,7 +356,7 @@ function hasBin(name) {
     // Plugin 形态（~/.gemini/config/plugins/mesh/）：统一收口到 Plugins 页面，并挂载右侧栏管理页（has_web_ui）。
     // 暂时保留全局 mcp_config.json 的 `mesh` 条目，避免服务名被重命名成 `mesh_mesh` 影响现有授权。
     // 不触碰 ~/.gemini/config/config.json —— 由用户在 Plugins 页面手动开启。
-    if (existsSync(agyBridge) && existsSync(agyPluginDir)) {
+    if (DRY || (existsSync(agyBridge) && existsSync(agyPluginDir))) {
       const targetRoot = join(HOME, ".gemini", "config", "plugins", "mesh");
       const files = [
         "plugin.json",
@@ -340,7 +392,7 @@ function hasBin(name) {
             { entrypoint: "SIDECAR_UI_ENTRYPOINT_AUX_PANE", path: "/", title: "Mesh" },
           ],
         },
-        env: { DSH_HOME: join(HOME, ".dsh") },
+        env: { MESH_HOME: meshHome },
         agent_permissions: {
           access_grants: [
             "mcp(mesh/mesh_run)",
@@ -453,14 +505,17 @@ wireJsonMcp({
 const apps = report.filter((r) => r.status !== "skipped" && desktopType(r.app)).map((r) => ({ kind: r.app, agentType: desktopType(r.app) }));
 if (!DRY) {
   try {
-    writeJson(join(HOME, ".dsh", "profiles", profile, "mesh", "agent-apps.json"), { apps });
+    writeJson(join(meshHome, "agent-apps.json"), { apps });
+    const legacyProfileMesh = join(paths.profileDir, "mesh");
+    if (existsSync(legacyProfileMesh) && resolve(legacyProfileMesh) !== resolve(meshHome)) {
+      writeJson(join(legacyProfileMesh, "agent-apps.json"), { apps });
+    }
   } catch (err) { console.log(`写 agent-apps.json 失败：${err?.message ?? err}`); }
   try {
-    const dshHome = process.env.DSH_HOME || join(HOME, ".dsh");
     const daemonRes = await ensureDaemon({
-      socketPath: join(dshHome, "profiles", profile, "mesh", "daemon-node.sock"),
+      socketPath: join(meshHome, "daemon-node.sock"),
       profile,
-      dshHome,
+      meshHome,
       port: 45917,
       announce: true,
       scan: true,
