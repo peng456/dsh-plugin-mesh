@@ -7,6 +7,8 @@ const MESH_DATA_URL = `${MESH_BASE_URL}/mesh/v1/ui/data`;
 const MESH_SCAN_URL = `${MESH_BASE_URL}/mesh/v1/scan`;
 const MESH_SCAN_RANGES_URL = `${MESH_BASE_URL}/mesh/v1/scan-ranges`;
 const MESH_ALIAS_URL = `${MESH_BASE_URL}/mesh/v1/agent-alias`;
+const MESH_WEB_OPEN_URL = `${MESH_BASE_URL}/mesh/v1/ui/web-open`;
+const MESH_TAILNET_URL = `${MESH_BASE_URL}/mesh/v1/tailnet`;
 const ROLE_PRESETS = ["前端", "后端", "审查", "调研", "运维", "文档", "测试", "设计"];
 
 function initial(name) {
@@ -156,6 +158,14 @@ function agentRow(a, opts = {}) {
       statusDot(st.dot, 7),
       ui.text(st.text, { size: 11, color: st.badge === "success" ? "text-strong" : "text-weak", noWrap: true }),
     ]),
+    opts.onWebOpen
+      ? ui.button({
+        text: "Web",
+        size: "small",
+        variant: "ghost",
+        onPress: opts.onWebOpen,
+      })
+      : null,
     opts.onEdit
       ? ui.button({
         text: opts.editing ? "收起" : "编辑",
@@ -760,6 +770,43 @@ export default plugin.defineWindow((ctx) => {
             ]),
           );
 
+          const ts = (data && data.tailnet) || {};
+          const tsChs = Array.isArray(ts.channels) ? ts.channels : [];
+          if (!ts.disabled) {
+            const tsRows = tsChs.map((c) => {
+              const running = c.phase === "running";
+              return ui.row({ w: "full", align: "center", gap: 6 }, [
+                ui.col({ grow: 1, shrink: true, gap: 1 }, [
+                  ui.text(`${c.label || c.id}（${c.phase || "stopped"}）`, { size: 11, weight: "semibold", color: "text-strong", truncate: true }),
+                  ui.text(c.selfIpv4 || c.authUrl || c.error || "未连接", { size: 10, color: "text-weak", truncate: true }),
+                ]),
+                c.authUrl && System && typeof System.OpenExternal === "function"
+                  ? ui.button({ text: "登录", size: "small", variant: "outline", onPress: view.Handler(() => { System.OpenExternal(String(c.authUrl)); }) })
+                  : null,
+                ui.button({
+                  text: running ? "停止" : "启动",
+                  size: "small",
+                  variant: running ? "outline" : "primary",
+                  onPress: view.Handler(() => {
+                    void requestJson(`${MESH_TAILNET_URL}/${running ? "stop" : "start"}`, { method: "POST", json: { id: c.id }, timeout: 25 })
+                      .then(() => refresh({ silent: true }))
+                      .catch(() => {});
+                  }),
+                }),
+              ].filter(Boolean));
+            });
+            items.push(
+              card([
+                ui.row({ w: "full", align: "center", gap: 6 }, [
+                  ui.text("Tailscale 跨网段", { size: 12, weight: "semibold", color: "text-strong" }),
+                  ui.spacer(),
+                  ui.text(`${tsChs.length} 条通道`, { size: 10, color: "text-weak" }),
+                ]),
+                ...(tsRows.length ? tsRows : [ui.text("尚未配置通道（可在网页版或 CLI dsh-mesh tailnet config 添加）", { size: 10, color: "text-weak" })]),
+              ]),
+            );
+          }
+
           if (System && typeof System.OpenExternal === "function") {
             items.push(
               ui.row({ w: "full", justify: "end" }, [
@@ -781,6 +828,13 @@ export default plugin.defineWindow((ctx) => {
             allRows.push(agentRow(a, {
               detailed: true,
               editing: isEditing,
+              onWebOpen: a.webUi && a.webUi.label && System && typeof System.OpenExternal === "function"
+                ? view.Handler(() => {
+                  void requestJson(MESH_WEB_OPEN_URL, { method: "POST", json: { peer: "local", agent: a.agentId }, timeout: 8 })
+                    .then((res) => { if (res && res.ok && res.url) System.OpenExternal(String(res.url)); })
+                    .catch(() => {});
+                })
+                : null,
               onEdit: a.agentId ? view.Handler(() => startEditAgent(a)) : null,
             }));
             if (isEditing) {

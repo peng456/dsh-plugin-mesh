@@ -203,6 +203,19 @@ function hasBin(name) {
     const nextText = cleaned + (cleaned.trim() ? "\n" : "") + block;
     if (nextText === text) done("codex", "unchanged", file);
     else { if (!DRY) { mkdirSync(dirname(file), { recursive: true }); backup(file); writeFileSync(file, nextText); } done("codex", "updated", file); }
+    let codexSkillsChanged = false;
+    for (const skillName of ["mesh", "mesh-architect", "ca"]) {
+      const sSrc = join(pkgRoot, "skills", skillName, "SKILL.md");
+      const sDst = join(HOME, ".codex", "skills", skillName, "SKILL.md");
+      if (!existsSync(sSrc)) continue;
+      const want = readFileSync(sSrc, "utf8");
+      const curS = existsSync(sDst) ? readFileSync(sDst, "utf8") : "";
+      if (want !== curS) {
+        codexSkillsChanged = true;
+        if (!DRY) { mkdirSync(dirname(sDst), { recursive: true }); writeFileSync(sDst, want); }
+      }
+    }
+    done("codex-skills", codexSkillsChanged ? "updated" : "unchanged", join(HOME, ".codex", "skills"));
   } else done("codex", "skipped", "未安装");
 }
 
@@ -362,6 +375,9 @@ function hasBin(name) {
         "plugin.json",
         join("rules", "AGENTS.md"),
         join("skills", "mesh-architect", "SKILL.md"),
+        join("skills", "mesh", "SKILL.md"),
+        join("skills", "ca", "SKILL.md"),
+        join("skills", "mesh-schedule", "SKILL.md"),
         join("assets", "logo.svg"),
       ];
       let pluginChanged = false;
@@ -399,6 +415,7 @@ function hasBin(name) {
             "mcp(mesh/mesh_fanout)",
             "mcp(mesh/mesh_wait)",
             "mcp(mesh/mesh_web_url)",
+            "mcp(mesh/mesh_tailnet)",
             "mcp(mesh/mesh_peers)",
             "mcp(mesh/mesh_tasks)",
             "mcp(mesh/mesh_sessions)",

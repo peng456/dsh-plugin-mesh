@@ -55,6 +55,10 @@ function printHelp() {
   dsh-mesh status [--mesh-home ~/.mesh] [--profile desktop]
       查看本机 daemon-node 健康态、已注册 agents 和在线对端。
 
+  dsh-mesh tailnet <status|start|stop|relogin|config> [选项]
+      管理共享 daemon-node 托管的 Tailscale（tsnet）跨网段通道：
+      config 支持 --id / --label / --auth-key / --control-url / --hostname / --enable / --disable / --clear-key
+
   dsh-mesh --help | --version
 `);
 }
@@ -164,6 +168,62 @@ async function cmdStatus() {
   }
 }
 
+async function cmdTailnet() {
+  const action = rest[0] && !rest[0].startsWith("-") ? rest[0] : "status";
+  const paths = resolveMeshPaths({ argv: rest });
+  const manifest = readNodeManifestFrom(paths.manifestReadOpts);
+  const port = Number(manifest?.port) || Number(getArg(rest, "port", "45917")) || 45917;
+  const base = `http://127.0.0.1:${port}/mesh/v1/tailnet`;
+  try {
+    if (action === "status") {
+      const r = await fetch(base, { signal: AbortSignal.timeout(5000) });
+      const j = await r.json();
+      if (!r.ok || j.ok === false) { console.error(j.error || `HTTP ${r.status}`); return 1; }
+      console.log(`Tailscale：disabled=${j.disabled}  internetOff=${j.internetOff}  binaryReady=${j.binaryReady}  ips=${(j.tailnetIps || []).join(",") || "-"}`);
+      for (const c of (j.channels || [])) {
+        console.log(`  - ${c.id} (${c.label})  phase=${c.phase}  ip=${c.selfIpv4 || "-"}  key=${c.authKeySaved ? "已存" : "未设"}${c.authUrl ? `  登录=${c.authUrl}` : ""}${c.error ? `  err=${c.error}` : ""}`);
+      }
+      if (!(j.channels || []).length) console.log("  （尚未配置通道，可用 dsh-mesh tailnet config --auth-key <key> 添加）");
+      return 0;
+    }
+    let body = {};
+    let endpoint = `${base}/${action}`;
+    if (action === "config") {
+      const id = getArg(rest, "id", "");
+      const label = getArg(rest, "label", "");
+      const authKey = getArg(rest, "auth-key", "");
+      const controlUrl = getArg(rest, "control-url", "");
+      const hostname = getArg(rest, "hostname", "");
+      if (id) body.id = id;
+      if (label) body.label = label;
+      if (authKey) body.authKey = authKey;
+      if (rest.includes("--clear-key")) body.clearAuthKey = true;
+      if (controlUrl) body.controlUrl = controlUrl;
+      if (hostname) body.hostname = hostname;
+      if (rest.includes("--enable")) body.enabled = true;
+      if (rest.includes("--disable")) body.enabled = false;
+    } else if (action === "start" || action === "stop" || action === "relogin") {
+      const id = getArg(rest, "id", "");
+      if (id) body.id = id;
+    } else {
+      console.error(`未知 tailnet 子命令：${action}（可选 status | config | start | stop | relogin）`);
+      return 2;
+    }
+    const r = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(action === "start" ? 30000 : 12000),
+    });
+    const j = await r.json();
+    console.log(JSON.stringify(j, null, 2));
+    return r.ok && j.ok !== false ? 0 : 1;
+  } catch (err) {
+    console.error(`请求 daemon-node Tailscale 接口失败：${err?.message ?? err}`);
+    return 1;
+  }
+}
+
 if (cmd === "--help" || cmd === "-h" || cmd === "help") {
   printHelp();
   process.exit(0);
@@ -184,6 +244,8 @@ if (cmd === "install") {
   code = await runScript("lib/node/probe-agents.mjs", rest);
 } else if (cmd === "status") {
   code = await cmdStatus();
+} else if (cmd === "tailnet") {
+  code = await cmdTailnet();
 } else {
   console.error(`未知命令：${cmd}\n`);
   printHelp();

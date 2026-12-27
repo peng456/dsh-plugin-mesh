@@ -27,6 +27,7 @@
       "mcp(mesh/mesh_fanout)",
       "mcp(mesh/mesh_wait)",
       "mcp(mesh/mesh_web_url)",
+      "mcp(mesh/mesh_tailnet)",
       "mcp(mesh/mesh_peers)",
       "mcp(mesh/mesh_tasks)",
       "mcp(mesh/mesh_sessions)",

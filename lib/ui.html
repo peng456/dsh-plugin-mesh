@@ -121,6 +121,18 @@
   </section>
 
   <section>
+    <h2>Tailscale 跨网段组网</h2>
+    <div id="tailnetBox" class="muted">加载中…</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+      <input id="tsLabel" placeholder="通道名（如 公司/个人）" style="width:140px">
+      <input id="tsControl" placeholder="控制服务器 URL（可选，Headscale）" style="flex:1;min-width:180px">
+      <input id="tsAuthKey" type="password" placeholder="auth key（留空保留原值）" style="flex:1;min-width:180px">
+      <button id="tsSaveBtn">保存通道</button>
+      <span id="tsOut" class="muted"></span>
+    </div>
+  </section>
+
+  <section>
     <h2>对端</h2>
     <div id="peersBox"></div>
     <div class="muted" style="margin:12px 0 6px">手动发现（组播/扫描够不着时）</div>
@@ -370,12 +382,53 @@ function render(raw) {
       raw.self.webApps.map((w) => '<button data-web-open="' + esc("local|" + w.agentId) + '">🌐 ' + esc(w.label || w.agentId) + "</button>").join("") +
       "</div>"
     : "";
+  const localAgentBox = (d.agents || []).length
+    ? '<div style="margin:0 0 10px"><div class="muted" style="margin-bottom:4px">本机 Agents（支持按自定义名称直接派发）</div>' +
+      tbl(
+        [["label", "显示名"], ["agentId", "agentId", "mono"], ["roles", "角色"], ["delivery", "形态"], ["op", "", "", (r) => '<button data-alias-edit="' + esc(r.agentId) + '">改名/标签</button>']],
+        (d.agents || []).map((a) => ({ ...a, label: a.label || a.agentId, roles: Array.isArray(a.roles) && a.roles.length ? a.roles.join(" · ") : "-", delivery: a.healthView?.label || a.delivery || "-" })),
+      ) + "</div>"
+    : "";
   $("peersBox").innerHTML =
+    localAgentBox +
     localWebBtns +
     tbl(
       [["machine", "机器"], ["host", "地址", "mono"], ["online", "状态"], ["agents", "agents"], ["web", "WebUI", "", (r) => (r._online ? '<button data-web-open="' + esc(r.machine + "|") + '">打开 WebUI</button>' : "-")]],
       d.peers.map((p) => ({ ...p, _online: Boolean(p.online), online: tag(p.online), agents: (p.agents || []).join(", ") || "-" })),
     );
+
+  const ts = raw.tailnet || {};
+  const tsChs = Array.isArray(ts.channels) ? ts.channels : [];
+  if ($("tailnetBox")) {
+    if (ts.disabled) {
+      $("tailnetBox").innerHTML = '<span class="tag dim">已禁用（--no-tsnet）</span>';
+    } else if (!tsChs.length) {
+      $("tailnetBox").innerHTML = '<span class="muted">尚未配置 Tailscale 通道。填入 auth key 或控制服务器后点「保存通道」。</span>';
+    } else {
+      $("tailnetBox").innerHTML = tbl(
+        [
+          ["label", "通道"],
+          ["phase", "状态"],
+          ["selfIpv4", "Tailnet IP", "mono"],
+          ["authKeySaved", "密钥"],
+          ["auth", "登录/错误"],
+          ["op", "操作", "", (r) =>
+            '<button data-ts-op="start|' + esc(r.id) + '">启动</button> ' +
+            '<button class="danger" data-ts-op="stop|' + esc(r.id) + '">停止</button> ' +
+            '<button data-ts-op="relogin|' + esc(r.id) + '">重登</button>'],
+        ],
+        tsChs.map((c) => ({
+          ...c,
+          phase: '<span class="tag ' + (c.phase === "running" ? "ok" : c.phase === "needs-login" ? "warn" : c.phase === "error" ? "bad" : "dim") + '">' + esc(c.phase || "stopped") + "</span>",
+          selfIpv4: c.selfIpv4 || "-",
+          authKeySaved: c.authKeySaved ? "已存" : "未设",
+          auth: c.authUrl
+            ? '<a href="' + esc(c.authUrl) + '" target="_blank" rel="noreferrer">打开授权页</a>'
+            : esc(c.hint || c.error || "-"),
+        })),
+      );
+    }
+  }
 
   const f = $("filter").value.trim().toLowerCase();
   const pass = (t) => !f || [t.id, t.from, t.fromMachine, t.toAgent, t.toMachine, t.task, t.status].join(" ").toLowerCase().includes(f);
@@ -465,6 +518,26 @@ $("manualPeerBtn").onclick = async () => {
     tick();
   } catch (e) { out.textContent = "失败：" + String(e.message || e); }
 };
+if ($("tsSaveBtn")) {
+  $("tsSaveBtn").onclick = async () => {
+    const out = $("tsOut"); out.textContent = "保存中…";
+    const body = { enabled: true };
+    const label = $("tsLabel").value.trim();
+    const controlUrl = $("tsControl").value.trim();
+    const authKey = $("tsAuthKey").value.trim();
+    if (label) body.label = label;
+    if (controlUrl) body.controlUrl = controlUrl;
+    if (authKey) body.authKey = authKey;
+    const r = await api("/mesh/v1/tailnet/config", body);
+    if (r.ok) {
+      out.textContent = "已保存（可点启动）";
+      $("tsAuthKey").value = "";
+      tick();
+    } else {
+      out.textContent = "失败：" + (r.error || "");
+    }
+  };
+}
 $("modalClose").onclick = closeDetail;
 $("modal").onclick = (e) => { if (e.target.id === "modal") closeDetail(); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
@@ -519,6 +592,35 @@ document.addEventListener("click", async (e) => {
     const r = await api("/mesh/v1/ui/daemon", { action, identity });
     d.disabled = false;
     if (!r.ok) $("sendResult").innerHTML = '<span class="tag bad">daemon ' + action + " 失败</span> " + esc(r.error || r.out || "");
+    tick();
+    return;
+  }
+  const tsOp = e.target.closest("[data-ts-op]");
+  if (tsOp) {
+    const [op, id] = (tsOp.getAttribute("data-ts-op") || "").split("|");
+    tsOp.disabled = true;
+    const r = await api("/mesh/v1/tailnet/" + op, id ? { id } : {});
+    tsOp.disabled = false;
+    if (!r.ok && $("tsOut")) $("tsOut").textContent = "失败：" + (r.error || "");
+    else if ($("tsOut")) $("tsOut").textContent = op + " 已执行";
+    tick();
+    return;
+  }
+  const ae = e.target.closest("[data-alias-edit]");
+  if (ae) {
+    const agentId = ae.getAttribute("data-alias-edit");
+    const cur = (DATA?.agents || []).find((x) => x.agentId === agentId) || {};
+    const label = prompt("设置「" + agentId + "」的自定义显示名（留空恢复默认）：", cur.label || "");
+    if (label === null) return;
+    const rolesRaw = prompt("角色标签（逗号分隔，最多 6 个）：", (cur.roles || []).join(", "));
+    if (rolesRaw === null) return;
+    const r = await api("/mesh/v1/agent-alias", {
+      agentId,
+      label: label.trim(),
+      roles: rolesRaw.split(/[,，、\s]+/).filter(Boolean),
+      note: cur.note || "",
+    });
+    if (!r.ok) alert("保存失败：" + (r.error || ""));
     tick();
     return;
   }
