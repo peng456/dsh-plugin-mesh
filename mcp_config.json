@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "mesh": {
+      "command": "node",
+      "args": [
+        "lib/node/mcp-server.js",
+        "--profile",
+        "desktop",
+        "--kind",
+        "antigravity"
+      ],
+      "env": {
+        "MESH_AGENT_TYPE": "Antigravity_desktop"
+      }
+    }
+  }
+}

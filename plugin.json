@@ -1,0 +1,21 @@
+{
+  "name": "dsh-mesh",
+  "displayName": "Mesh",
+  "version": "0.5.118",
+  "description": "LAN/tailnet multi-agent mesh for Antigravity, DSH, Claude Code, Gemini CLI, Codex, Cursor, OpenCode, and WorkBuddy: live push bridge via Sidecar + agentapi, embedded WebUI tunnel, and multi-agent Task Architect orchestration.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "peng456",
+    "url": "https://github.com/peng456"
+  },
+  "homepage": "https://github.com/peng456/dsh-plugin-mesh#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/peng456/dsh-plugin-mesh.git"
+  },
+  "suggestedPrompts": [
+    "查看当前 mesh 节点和各 agent 的在线/双工状态",
+    "探测本机已安装的桌面端和 CLI agent 及接入方式",
+    "把任务派给局域网里指定的机器并等待回执"
+  ]
+}

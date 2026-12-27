@@ -26,8 +26,8 @@ while IFS= read -r dir; do
   cp "$SRC/skills/mesh/SKILL.md" "$dir/skills/mesh/SKILL.md"
   cp "$SRC/skills/ca/SKILL.md" "$dir/skills/ca/SKILL.md"
   cp "$SRC/skills/mesh-schedule/SKILL.md" "$dir/skills/mesh-schedule/SKILL.md"
-  cp -R "$SRC/lib/." "$dir/lib/"
-  cp "$SRC/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
+  cp -R "$ROOT/lib/." "$dir/lib/"
+  cp "$ROOT/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
   echo "✓ 已同步插件副本：$dir"
   count=$((count + 1))
 done < <(find "$HOME/Library/Application Support" -maxdepth 10 -type d \
@@ -55,8 +55,8 @@ while IFS= read -r dir; do
   cp "$SRC/skills/mesh/SKILL.md" "$dir/skills/mesh/SKILL.md"
   cp "$SRC/skills/ca/SKILL.md" "$dir/skills/ca/SKILL.md"
   cp "$SRC/skills/mesh-schedule/SKILL.md" "$dir/skills/mesh-schedule/SKILL.md"
-  cp -R "$SRC/lib/." "$dir/lib/"
-  cp "$SRC/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
+  cp -R "$ROOT/lib/." "$dir/lib/"
+  cp "$ROOT/.claude-plugin/plugin.json" "$dir/.claude-plugin/plugin.json"
   echo "✓ 已同步缓存插件：$dir"
   count=$((count + 1))
 done < <(find "$HOME/Library/Caches/claude-hostloop-plugins" -maxdepth 3 -type d -name mesh 2>/dev/null)

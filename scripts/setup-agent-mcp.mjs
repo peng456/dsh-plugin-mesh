@@ -18,13 +18,15 @@
  *
  * 用法：node scripts/setup-agent-mcp.mjs [--dry-run] [--profile desktop]
  */
-import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, copyFileSync, mkdirSync, rmSync, cpSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { ensureDaemon } from "../lib/node/ensure-daemon.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const pkgRoot = resolve(here, "..");
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
 const profileIdx = args.indexOf("--profile");
@@ -33,15 +35,19 @@ const HOME = homedir();
 // 优先用稳定的 sdk/node/bin/node 软链（和之前手动/CLI 写入的路径一致，避免每次重跑都判"变了"）
 const stableNode = join(HOME, "sdk", "node", "bin", "node");
 const nodeBin = existsSync(stableNode) ? stableNode : process.execPath;
-const installedServer = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh", "lib", "node", "mcp-server.js");
-const repoServer = join(here, "..", "lib", "node", "mcp-server.js");
-const server = existsSync(installedServer) ? installedServer : resolve(repoServer);
-const installedAgyBridge = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh", "lib", "node", "agy-bridge.mjs");
-const repoAgyBridge = resolve(join(here, "..", "lib", "node", "agy-bridge.mjs"));
-const agyBridge = existsSync(installedAgyBridge) ? installedAgyBridge : repoAgyBridge;
-const installedAgyPlugin = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh", "agy-plugin");
-const repoAgyPlugin = resolve(join(here, "..", "agy-plugin"));
-const agyPluginDir = existsSync(installedAgyPlugin) ? installedAgyPlugin : repoAgyPlugin;
+const installedRoot = join(HOME, ".dsh", "profiles", profile, "node_modules", "dsh-plugin-mesh");
+const effectiveRoot = existsSync(join(installedRoot, "lib", "node", "mcp-server.js")) ? installedRoot : pkgRoot;
+const server = join(effectiveRoot, "lib", "node", "mcp-server.js");
+const agyBridge = join(effectiveRoot, "lib", "node", "agy-bridge.mjs");
+const hookInboxScript = join(effectiveRoot, "lib", "node", "mesh-hook-inbox.mjs");
+const agyPluginDir = existsSync(join(effectiveRoot, "plugin.json"))
+  ? effectiveRoot
+  : existsSync(join(effectiveRoot, "agy-plugin"))
+    ? join(effectiveRoot, "agy-plugin")
+    : pkgRoot;
+const pkgVersion = (() => {
+  try { return JSON.parse(readFileSync(join(effectiveRoot, "package.json"), "utf8")).version || "0.0.0"; } catch { return "0.0.0"; }
+})();
 const baseArgs = (kind) => [server, "--profile", profile, "--kind", kind];
 
 // 桌面端优先：桌面 app 与 CLI 共用同一份 MCP 配置时，身份统一用**桌面面**（*_desktop）。
@@ -178,6 +184,22 @@ function hasBin(name) {
     const nextText = JSON.stringify(cfg, null, 2) + "\n";
     if (curText === nextText) done("opencode", "unchanged", file);
     else { writeJson(file, cfg); done("opencode", "updated", file); }
+    const ocPluginSrc = join(pkgRoot, "opencode-plugin");
+    const ocPluginDst = join(HOME, ".config", "opencode", "plugins", "dsh-mesh");
+    if (existsSync(join(ocPluginSrc, "package.json"))) {
+      const dstPkg = join(ocPluginDst, "package.json");
+      const curVer = (() => { try { return JSON.parse(readFileSync(dstPkg, "utf8")).version; } catch { return ""; } })();
+      const srcVer = (() => { try { return JSON.parse(readFileSync(join(ocPluginSrc, "package.json"), "utf8")).version; } catch { return ""; } })();
+      if (existsSync(ocPluginDst) && curVer === srcVer) {
+        done("opencode-plugin", "unchanged", ocPluginDst);
+      } else {
+        if (!DRY) {
+          mkdirSync(dirname(ocPluginDst), { recursive: true });
+          cpSync(ocPluginSrc, ocPluginDst, { recursive: true, force: true });
+        }
+        done("opencode-plugin", "updated", `${ocPluginDst}（重启 OpenCode 生效）`);
+      }
+    }
   } else done("opencode", "skipped", "未安装");
 }
 
@@ -202,6 +224,47 @@ function hasBin(name) {
     const cur = (cfg.mcpServers || {}).mesh;
     if (JSON.stringify(cur) === JSON.stringify(next)) done("cursor", "unchanged", file);
     else { (cfg.mcpServers ||= {}).mesh = next; writeJson(file, cfg); done("cursor", "updated", file); }
+    // 扩展（侧边栏工作台）：复制到 ~/.cursor/extensions/dsh.dsh-mesh-cursor-<version>
+    const extSrc = join(pkgRoot, "cursor-extension");
+    if (existsSync(join(extSrc, "package.json"))) {
+      const extDst = join(HOME, ".cursor", "extensions", `dsh.dsh-mesh-cursor-${pkgVersion}`);
+      const srcMain = existsSync(join(extSrc, "extension.js")) ? readFileSync(join(extSrc, "extension.js"), "utf8") : "";
+      const dstMain = existsSync(join(extDst, "extension.js")) ? readFileSync(join(extDst, "extension.js"), "utf8") : "";
+      if (srcMain && srcMain === dstMain) {
+        done("cursor-ext", "unchanged", extDst);
+      } else {
+        if (!DRY) {
+          mkdirSync(dirname(extDst), { recursive: true });
+          cpSync(extSrc, extDst, { recursive: true, force: true });
+        }
+        done("cursor-ext", "updated", extDst);
+      }
+    }
+    // hooks.json：幂等注册 beforeSubmitPrompt / stop（仅维护含 mesh-hook-inbox.mjs 的条目）
+    if (existsSync(hookInboxScript)) {
+      const hooksFile = join(HOME, ".cursor", "hooks.json");
+      const hooksCfg = readJson(hooksFile);
+      hooksCfg.hooks ||= {};
+      let hooksChanged = false;
+      for (const [event, mode] of [["beforeSubmitPrompt", "prompt"], ["stop", "stop"]]) {
+        const list = Array.isArray(hooksCfg.hooks[event]) ? hooksCfg.hooks[event] : [];
+        const wantCmd = `${nodeBin} ${hookInboxScript} --profile ${profile} --kind cursor --surface desktop --client cursor --mode ${mode}`;
+        const idx = list.findIndex((h) => typeof h?.command === "string" && h.command.includes("mesh-hook-inbox.mjs"));
+        const wantEntry = { command: wantCmd, timeout: 10 };
+        if (idx >= 0) {
+          if (JSON.stringify(list[idx]) !== JSON.stringify(wantEntry)) {
+            list[idx] = wantEntry;
+            hooksChanged = true;
+          }
+        } else {
+          list.unshift(wantEntry);
+          hooksChanged = true;
+        }
+        hooksCfg.hooks[event] = list;
+      }
+      if (hooksChanged) { writeJson(hooksFile, hooksCfg); done("cursor-hooks", "updated", hooksFile); }
+      else done("cursor-hooks", "unchanged", hooksFile);
+    }
   } else done("cursor", "skipped", "未安装");
 }
 
@@ -243,10 +306,17 @@ function hasBin(name) {
     // 不触碰 ~/.gemini/config/config.json —— 由用户在 Plugins 页面手动开启。
     if (existsSync(agyBridge) && existsSync(agyPluginDir)) {
       const targetRoot = join(HOME, ".gemini", "config", "plugins", "mesh");
-      const files = ["plugin.json", join("rules", "AGENTS.md"), join("assets", "logo.svg")];
+      const files = [
+        "plugin.json",
+        join("rules", "AGENTS.md"),
+        join("skills", "mesh-architect", "SKILL.md"),
+        join("assets", "logo.svg"),
+      ];
       let pluginChanged = false;
       for (const rel of files) {
-        const src = join(agyPluginDir, rel);
+        const src = existsSync(join(agyPluginDir, rel))
+          ? join(agyPluginDir, rel)
+          : join(pkgRoot, "agy-plugin", rel);
         const dst = join(targetRoot, rel);
         if (!existsSync(src)) continue;
         const srcText = readFileSync(src, "utf8");
@@ -259,7 +329,7 @@ function hasBin(name) {
       const sidecarFile = join(targetRoot, "sidecars", "mesh-agy-bridge", "sidecar.json");
       const nextSidecar = {
         display_name: "Mesh",
-        description: "Live push UDS bridge between Antigravity desktop and local mesh daemon-node, plus read-only management UI.",
+        description: "Live push UDS bridge between Antigravity desktop and local mesh daemon-node, WebUI tunnel (DSH & LAN Mobile), and multi-agent Task Architect orchestration.",
         command: nodeBin,
         args: [agyBridge, "--profile", profile, "--surface", "desktop"],
         restart_policy: "always",
@@ -274,7 +344,12 @@ function hasBin(name) {
         agent_permissions: {
           access_grants: [
             "mcp(mesh/mesh_run)",
+            "mcp(mesh/mesh_fanout)",
+            "mcp(mesh/mesh_wait)",
+            "mcp(mesh/mesh_web_url)",
             "mcp(mesh/mesh_peers)",
+            "mcp(mesh/mesh_tasks)",
+            "mcp(mesh/mesh_sessions)",
             "mcp(mesh/mesh_inbox_peek)",
             "mcp(mesh/mesh_inbox_claim)",
             "mcp(mesh/mesh_inbox_ack)",
@@ -380,6 +455,23 @@ if (!DRY) {
   try {
     writeJson(join(HOME, ".dsh", "profiles", profile, "mesh", "agent-apps.json"), { apps });
   } catch (err) { console.log(`写 agent-apps.json 失败：${err?.message ?? err}`); }
+  try {
+    const dshHome = process.env.DSH_HOME || join(HOME, ".dsh");
+    const daemonRes = await ensureDaemon({
+      socketPath: join(dshHome, "profiles", profile, "mesh", "daemon-node.sock"),
+      profile,
+      dshHome,
+      port: 45917,
+      announce: true,
+      scan: true,
+      timeoutMs: 8000,
+    });
+    done("daemon-node", daemonRes.ok ? (daemonRes.spawned ? "started" : "running") : "warn", daemonRes.error || "127.0.0.1:45917");
+  } catch (err) {
+    done("daemon-node", "warn", String(err?.message ?? err));
+  }
+} else {
+  done("daemon-node", "dry-run", "非 dry-run 时会自动拉起 daemon-node");
 }
 
 for (const r of report) console.log(`${r.status.padEnd(9)} ${r.app.padEnd(13)} ${r.detail}`);

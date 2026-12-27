@@ -1,0 +1,30 @@
+{
+  "name": "mesh",
+  "version": "0.5.118",
+  "description": "DSH Mesh — 把任务派给另一台机器（hos、文超-win 等），阻塞等回执。",
+  "author": {
+    "name": "peng456",
+    "url": "https://github.com/peng456"
+  },
+  "license": "MIT",
+  "keywords": [
+    "mesh",
+    "multi-machine",
+    "remote-task"
+  ],
+  "mcpServers": {
+    "mesh": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/lib/node/mcp-server.js",
+        "--profile",
+        "desktop",
+        "--kind",
+        "claude-code"
+      ],
+      "env": {
+        "MESH_AGENT_TYPE": "CC_desktop_code"
+      }
+    }
+  }
+}

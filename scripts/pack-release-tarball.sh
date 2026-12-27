@@ -35,7 +35,7 @@ tar --exclude='.git' \
     --exclude='.DS_Store' \
     -czf "$OUT" \
     -C "$REPO_ROOT" \
-    lib client sidecar scripts cordis.patch.yml package.json README.md LICENSE install.sh
+    bin lib client sidecar sidecars scripts assets rules skills plugin.json mcp_config.json .claude-plugin gemini-extension.json cordis.patch.yml package.json README.md LICENSE install.sh dsh-skills agy-plugin claude-plugin cursor-extension opencode-plugin workbuddy-skill
 
 SIZE="$(du -h "$OUT" | cut -f1)"
 SHA="$(shasum -a 256 "$OUT" 2>/dev/null | cut -d' ' -f1 || sha256sum "$OUT" | cut -d' ' -f1)"

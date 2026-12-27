@@ -1,0 +1,21 @@
+{
+  "name": "dsh-mesh",
+  "version": "0.5.118",
+  "description": "LAN/tailnet multi-agent mesh: discover peers, dispatch tasks across machines/agents, parallel fanout orchestration, and inspect embedded agent WebUIs.",
+  "contextFileName": "rules/AGENTS.md",
+  "mcpServers": {
+    "mesh": {
+      "command": "node",
+      "args": [
+        "${extensionPath}/lib/node/mcp-server.js",
+        "--profile",
+        "desktop",
+        "--kind",
+        "gemini"
+      ],
+      "env": {
+        "MESH_AGENT_TYPE": "Gemini_cli"
+      }
+    }
+  }
+}
