@@ -25,6 +25,10 @@ const checks = [
     read: (s) => JSON.parse(s).version ?? null,
   },
   {
+    file: "agy-plugin/plugin.json",
+    read: (s) => JSON.parse(s).version ?? null,
+  },
+  {
     file: ".claude-plugin/plugin.json",
     read: (s) => JSON.parse(s).version ?? null,
   },

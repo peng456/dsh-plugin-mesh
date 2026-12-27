@@ -50,7 +50,7 @@ const agyPluginDir = existsSync(join(pkgRoot, "plugin.json"))
 const pkgVersion = (() => {
   try { return JSON.parse(readFileSync(join(pkgRoot, "package.json"), "utf8")).version || "0.0.0"; } catch { return "0.0.0"; }
 })();
-const baseArgs = (kind) => [server, "--profile", profile, "--kind", kind];
+const baseArgs = (kind) => [server, "--mesh-home", meshHome, "--profile", profile, "--kind", kind];
 
 // 桌面端优先：桌面 app 与 CLI 共用同一份 MCP 配置时，身份统一用**桌面面**（*_desktop）。
 // Claude.app 不用 env：mcp-core 按 CLAUDE_CODE_ENTRYPOINT 自己判 desktop_code / cli。
@@ -300,7 +300,7 @@ function hasBin(name) {
       let hooksChanged = false;
       for (const [event, mode] of [["beforeSubmitPrompt", "prompt"], ["stop", "stop"]]) {
         const list = Array.isArray(hooksCfg.hooks[event]) ? hooksCfg.hooks[event] : [];
-        const wantCmd = `${nodeBin} ${hookInboxScript} --profile ${profile} --kind cursor --surface desktop --client cursor --mode ${mode}`;
+        const wantCmd = `${nodeBin} ${hookInboxScript} --mesh-home ${meshHome} --profile ${profile} --kind cursor --surface desktop --client cursor --mode ${mode}`;
         const idx = list.findIndex((h) => typeof h?.command === "string" && h.command.includes("mesh-hook-inbox.mjs"));
         const wantEntry = { command: wantCmd, timeout: 10 };
         if (idx >= 0) {
