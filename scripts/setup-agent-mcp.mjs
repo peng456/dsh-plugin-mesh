@@ -519,6 +519,7 @@ if (!DRY) {
       port: 45917,
       announce: true,
       scan: true,
+      takeoverPort: true,
       timeoutMs: 8000,
     });
     done("daemon-node", daemonRes.ok ? (daemonRes.spawned ? "started" : "running") : "warn", daemonRes.error || "127.0.0.1:45917");
