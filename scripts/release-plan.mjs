@@ -26,7 +26,7 @@
  * `steps.plan.outputs.*` 读取；人看的说明走 stdout。
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -289,27 +289,66 @@ export function planRelease({ pkgVersion, tag = "", npmLatest = "", since = "", 
 
 // ── 写回文件 ──────────────────────────────────────────────────────────────
 
-/** 版本号写在两个地方，必须一起改 —— 这正是 check-version.mjs 存在的理由。 */
+/** 版本号写在全部 9 处清单里，必须一起改 —— 与 check-version.mjs 保持严格一致。 */
 export function writeVersion(version, root = ROOT) {
   const pkgPath = join(root, "package.json");
   const indexPath = join(root, "lib/index.js");
+  const updated = [];
 
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
   const before = pkg.version;
   pkg.version = version;
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+  updated.push("package.json");
 
   const src = readFileSync(indexPath, "utf8");
   const m = /^const VERSION = "[^"]+";$/m;
   if (!m.test(src)) throw new Error("lib/index.js 里找不到 `const VERSION = \"...\";` —— 不能瞎改");
   writeFileSync(indexPath, src.replace(m, `const VERSION = "${version}";`));
+  updated.push("lib/index.js");
 
   const after = JSON.parse(readFileSync(pkgPath, "utf8"));
   const verify = /^const VERSION = "([^"]+)";$/m.exec(readFileSync(indexPath, "utf8"))?.[1];
   if (after.version !== version || verify !== version) {
     throw new Error(`写回后自检失败：package.json=${after.version} lib/index.js=${verify}`);
   }
-  return { from: before, to: version };
+
+  const jsonManifests = [
+    "plugin.json",
+    "agy-plugin/plugin.json",
+    ".claude-plugin/plugin.json",
+    "gemini-extension.json",
+    "cursor-extension/package.json",
+    "opencode-plugin/package.json",
+  ];
+  for (const rel of jsonManifests) {
+    const full = join(root, rel);
+    if (!existsSync(full)) continue;
+    const obj = JSON.parse(readFileSync(full, "utf8"));
+    obj.version = version;
+    writeFileSync(full, `${JSON.stringify(obj, null, 2)}\n`);
+    const check = JSON.parse(readFileSync(full, "utf8")).version;
+    if (check !== version) {
+      throw new Error(`写回后自检失败：${rel}=${check}`);
+    }
+    updated.push(rel);
+  }
+
+  const tomlRel = "opencode-plugin/gui/plugin.toml";
+  const tomlPath = join(root, tomlRel);
+  if (existsSync(tomlPath)) {
+    const tomlSrc = readFileSync(tomlPath, "utf8");
+    const tm = /^version\s*=\s*"[^"]+"/m;
+    if (!tm.test(tomlSrc)) throw new Error(`${tomlRel} 里找不到 version = "..." —— 不能瞎改`);
+    writeFileSync(tomlPath, tomlSrc.replace(tm, `version = "${version}"`));
+    const tomlVerify = /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(tomlPath, "utf8"))?.[1];
+    if (tomlVerify !== version) {
+      throw new Error(`写回后自检失败：${tomlRel}=${tomlVerify}`);
+    }
+    updated.push(tomlRel);
+  }
+
+  return { from: before, to: version, updated };
 }
 
 // ── CLI ───────────────────────────────────────────────────────────────────

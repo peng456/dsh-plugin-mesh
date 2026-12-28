@@ -9,6 +9,9 @@
  * 跑法：node scripts/_selftest-release-plan.mjs   （已挂在 npm test 里）
  */
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
   TAG_PREFIX,
   analyzeCommits,
@@ -18,6 +21,7 @@ import {
   parseSemver,
   planRelease,
   tagVersion,
+  writeVersion,
 } from "./release-plan.mjs";
 
 let pass = 0;
@@ -278,6 +282,44 @@ test("非法 bump 类型立刻炸", () => {
     () => planRelease({ pkgVersion: "0.3.33", tag: "", npmLatest: "", forcedBump: "huge", commits: [] }),
     /--bump/,
   );
+});
+
+test("writeVersion 同步更新全部 9 处清单", () => {
+  const root = mkdtempSync(join(tmpdir(), "mesh-release-plan-"));
+  try {
+    const jsonFiles = [
+      "package.json",
+      "plugin.json",
+      "agy-plugin/plugin.json",
+      ".claude-plugin/plugin.json",
+      "gemini-extension.json",
+      "cursor-extension/package.json",
+      "opencode-plugin/package.json",
+    ];
+    for (const rel of jsonFiles) {
+      const full = join(root, rel);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, JSON.stringify({ name: "mesh", version: "0.1.0" }, null, 2) + "\n");
+    }
+    const indexPath = join(root, "lib/index.js");
+    mkdirSync(dirname(indexPath), { recursive: true });
+    writeFileSync(indexPath, 'const VERSION = "0.1.0";\n');
+    const tomlPath = join(root, "opencode-plugin/gui/plugin.toml");
+    mkdirSync(dirname(tomlPath), { recursive: true });
+    writeFileSync(tomlPath, 'name = "mesh"\nversion = "0.1.0"\n');
+
+    const res = writeVersion("0.9.9", root);
+    assert.equal(res.from, "0.1.0");
+    assert.equal(res.to, "0.9.9");
+    assert.equal(res.updated.length, 9);
+    for (const rel of jsonFiles) {
+      assert.equal(JSON.parse(readFileSync(join(root, rel), "utf8")).version, "0.9.9", rel);
+    }
+    assert.match(readFileSync(indexPath, "utf8"), /^const VERSION = "0\.9\.9";$/m);
+    assert.match(readFileSync(tomlPath, "utf8"), /^version = "0\.9\.9"$/m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 console.log(`\n全部${fail === 0 ? "通过" : "结束"}：${pass} 通过 / ${fail} 失败`);
