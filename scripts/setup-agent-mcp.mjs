@@ -118,12 +118,16 @@ function done(app, status, detail = "") { report.push({ app, status, detail }); 
     const migrated = migrateLegacyMeshFiles(meshHome, paths.legacyDirs);
     if (migrated.length) done("dsh-migrate", "migrated", `${migrated.length} 个文件 → ${meshHome}`);
     mkdirSync(runtimeDir, { recursive: true });
-    for (const item of RUNTIME_ITEMS) {
-      const src = join(pkgRoot, item);
-      if (!existsSync(src)) continue;
-      cpSync(src, join(runtimeDir, item), { recursive: true, force: true });
+    if (resolve(pkgRoot) === resolve(runtimeDir)) {
+      done("mesh-runtime", "unchanged", runtimeDir);
+    } else {
+      for (const item of RUNTIME_ITEMS) {
+        const src = join(pkgRoot, item);
+        if (!existsSync(src)) continue;
+        cpSync(src, join(runtimeDir, item), { recursive: true, force: true });
+      }
+      done("mesh-runtime", "updated", runtimeDir);
     }
-    done("mesh-runtime", "updated", runtimeDir);
   } else {
     done("mesh-runtime", "dry-run", `${runtimeDir}（非 dry-run 时部署共享 runtime 并从旧 DSH 迁移）`);
   }
