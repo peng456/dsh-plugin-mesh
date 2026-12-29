@@ -10,8 +10,8 @@
  *   status [--profile desktop] [--dsh-home …] 查看本机 daemon、注册的 agents 与在线对端
  *   --help / -h                               显示帮助
  */
-import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,6 +54,9 @@ function printHelp() {
 
   dsh-mesh status [--mesh-home ~/.mesh] [--profile desktop]
       查看本机 daemon-node 健康态、已注册 agents 和在线对端。
+
+  dsh-mesh doctor [--mesh-home ~/.mesh] [--profile desktop] [--json]
+      一键诊断：检查 daemon-node / bridge-host / Tailscale / 版本漂移 / 残留旧进程 / 状态文件。
 
   dsh-mesh tailnet <status|start|stop|relogin|config> [选项]
       管理共享 daemon-node 托管的 Tailscale（tsnet）跨网段通道：
@@ -224,6 +227,160 @@ async function cmdTailnet() {
   }
 }
 
+async function cmdDoctor() {
+  const paths = resolveMeshPaths({ argv: rest });
+  const asJson = rest.includes("--json");
+  const meshRoot = paths.meshRoot;
+  const manifest = readNodeManifestFrom(paths.manifestReadOpts);
+  const port = Number(manifest?.port) || Number(getArg(rest, "port", "45917")) || 45917;
+  const socketPath = manifest?.socketPath || paths.defaultSocket;
+  const checks = [];
+  const add = (level, name, detail, fix = "") => checks.push({ level, name, detail, ...(fix ? { fix } : {}) });
+
+  // 1) 关键 JSON 状态文件完整性
+  for (const rel of ["node.json", "state.json", "agent-aliases.json", "routes.json"]) {
+    const f = join(meshRoot, rel);
+    if (!existsSync(f)) continue;
+    try {
+      JSON.parse(readFileSync(f, "utf8"));
+      add("ok", `file:${rel}`, f);
+    } catch (err) {
+      add("fail", `file:${rel}`, `JSON 损坏：${err?.message ?? err}`, `检查或备份后重建 ${f}`);
+    }
+  }
+
+  // 2) daemon-node 存活、版本漂移与 socket
+  const alive = await daemonAlive(socketPath, 1500);
+  const health = await readDaemonHealth(port, 2000);
+  if (alive && health?.ok) {
+    const runVer = String(health.version || "?");
+    if (runVer !== VERSION) {
+      add("warn", "daemon-node", `运行中 v${runVer}（磁盘 v${VERSION}，版本漂移），port=${port}`, "运行 dsh-mesh daemon stop && dsh-mesh daemon start");
+    } else {
+      add("ok", "daemon-node", `运行中 v${runVer}  port=${port}  socket=${socketPath}`);
+    }
+  } else {
+    add("fail", "daemon-node", `未就绪（alive=${alive} port=${port}）`, "运行 dsh-mesh daemon start 或 dsh-mesh install");
+  }
+
+  // 3) bridge-host 状态 + 热驻留 LRU
+  const bhStateFile = join(meshRoot, "bridge-host-state.json");
+  const bhPidFile = join(meshRoot, "bridge-host.pid");
+  const pidAlive = (p) => {
+    if (!Number.isInteger(p) || p <= 0) return false;
+    try { process.kill(p, 0); return true; } catch (e) { return e?.code === "EPERM"; }
+  };
+  let bhPid = 0;
+  try {
+    if (existsSync(bhPidFile)) {
+      const raw = readFileSync(bhPidFile, "utf8").trim();
+      bhPid = raw.startsWith("{") ? Number(JSON.parse(raw)?.pid) : Number(raw);
+    }
+  } catch { bhPid = 0; }
+  if (bhPid && pidAlive(bhPid)) {
+    let detail = `运行中 pid=${bhPid}`;
+    try {
+      const st = JSON.parse(readFileSync(bhStateFile, "utf8"));
+      const brs = Array.isArray(st?.bridges) ? st.bridges : [];
+      const denyCnt = brs.filter((b) => b.permission === "deny").length;
+      const hotInfo = st?.maxHot ? `热子进程=${st.hotCount ?? 0}/${st.maxHot}` : `热子进程=${st.hotCount ?? 0}`;
+      detail = `运行中 pid=${bhPid} v${st?.version || "?"} · 托管桥=${brs.length} · ${hotInfo}${denyCnt ? ` · ${denyCnt} 个仍为 deny` : ""}`;
+      if (st?.version && st.version !== VERSION) {
+        add("warn", "bridge-host", `${detail}（磁盘 v${VERSION}）`, "重启 bridge-host 以加载新版");
+      } else {
+        add("ok", "bridge-host", detail);
+      }
+    } catch {
+      add("ok", "bridge-host", detail);
+    }
+  } else {
+    const hasConfigs = ["acp-bridges.json", "app-server-bridges.json", "exec-bridges.json", "agent-apps.json"].some((f) => existsSync(join(meshRoot, f)));
+    if (hasConfigs) {
+      add("warn", "bridge-host", "未运行（已检测到桥/存在感配置）", "重启 daemon-node 将自动拉起 bridge-host");
+    } else {
+      add("ok", "bridge-host", "未配置托管桥（按需跳过）");
+    }
+  }
+
+  // 4) 本机 agents 与在线对端
+  if (alive) {
+    try {
+      const wb = await getWorkbench({ socketPath, timeoutMs: 3000 });
+      const localAgents = Array.isArray(wb?.localAgents) ? wb.localAgents : [];
+      const pushCnt = localAgents.filter((a) => a.delivery === "push" || a.delivery === "hook").length;
+      const pollCnt = localAgents.filter((a) => a.delivery === "poll").length;
+      const limited = localAgents.filter((a) => a.health?.state === "limited" || a.healthView?.state === "limited");
+      add(
+        limited.length ? "warn" : "ok",
+        "agents",
+        `本机 ${localAgents.length} 个（全双工=${pushCnt} 半双工=${pollCnt}${limited.length ? ` 受限=${limited.map((a) => a.agentId).join(",")}` : ""}）`,
+      );
+      const peers = Array.isArray(wb?.peers) ? wb.peers : [];
+      const onlinePeers = peers.filter((p) => p?.online);
+      add("ok", "peers", `在线对端 ${onlinePeers.length}/${peers.length}${onlinePeers.length ? `：${onlinePeers.map((p) => `${p.machine}(${p.transport || "lan"})`).join("、")}` : ""}`);
+    } catch (err) {
+      add("warn", "workbench", `读取工作台失败：${err?.message ?? err}`);
+    }
+  }
+
+  // 5) Tailscale 通道状态（绝不输出 authKey）
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/mesh/v1/tailnet`, { signal: AbortSignal.timeout(2500) });
+    if (r.ok) {
+      const tn = await r.json();
+      const chs = Array.isArray(tn?.channels) ? tn.channels : [];
+      const running = chs.filter((c) => c.phase === "running");
+      if (!chs.length) {
+        add("ok", "tailnet", `未配置通道（binaryReady=${Boolean(tn.binaryReady)}）`);
+      } else if (running.length) {
+        add("ok", "tailnet", `${running.length}/${chs.length} 通道运行中 · binaryReady=${Boolean(tn.binaryReady)} · ${running.map((c) => `${c.label}:${c.selfIpv4}(peers=${c.peersCount ?? 0})`).join("、")}`);
+      } else {
+        add("warn", "tailnet", `已配置 ${chs.length} 条通道但均未运行（${chs.map((c) => `${c.label}:${c.phase}`).join("、")}）`, "运行 dsh-mesh tailnet start");
+      }
+    }
+  } catch { /* daemon 未起时上面已报 */ }
+
+  // 6) 进程扫描：检出残留旧 --dsh-home mcp-daemon 或非 runtime 路径 daemon-node（POSIX）
+  if (process.platform !== "win32") {
+    const ps = spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8", timeout: 3000 });
+    if (ps.status === 0) {
+      const lines = String(ps.stdout || "").split("\n").map((l) => l.trim()).filter(Boolean);
+      const staleMcp = lines.filter((l) => l.includes("mcp-daemon.mjs") && l.includes("--dsh-home"));
+      const daemons = lines.filter((l) => l.includes("daemon-node.mjs"));
+      if (staleMcp.length) {
+        add("warn", "stale-mcp", `发现 ${staleMcp.length} 个旧 --dsh-home mcp-daemon 进程`, "重启对应 IDE 或 kill 这些旧进程后自动切到 ~/.mesh/runtime");
+      } else {
+        add("ok", "stale-mcp", "无残留 --dsh-home mcp-daemon 进程");
+      }
+      if (daemons.length > 1) {
+        add("warn", "daemon-proc", `发现 ${daemons.length} 个 daemon-node 进程并存`, "排查并停掉多余的 daemon-node");
+      } else if (daemons.length === 1) {
+        const expectedRuntime = join(meshRoot, "runtime");
+        if (existsSync(expectedRuntime) && !daemons[0].includes(expectedRuntime)) {
+          add("warn", "daemon-proc", `daemon-node 未从 ${expectedRuntime} 启动`, "运行 dsh-mesh daemon stop && node ~/.mesh/runtime/bin/dsh-mesh.mjs install");
+        } else {
+          add("ok", "daemon-proc", "单实例运行于共享 runtime 路径");
+        }
+      }
+    }
+  }
+
+  const fails = checks.filter((c) => c.level === "fail").length;
+  const warns = checks.filter((c) => c.level === "warn").length;
+  if (asJson) {
+    console.log(JSON.stringify({ ok: fails === 0, version: VERSION, meshRoot, fails, warns, checks }, null, 2));
+  } else {
+    console.log(`dsh-mesh doctor v${VERSION}（${meshRoot}）`);
+    for (const c of checks) {
+      const icon = c.level === "ok" ? "✓" : c.level === "warn" ? "⚠" : "✗";
+      console.log(`  ${icon} ${c.name.padEnd(14)} ${c.detail}`);
+      if (c.fix) console.log(`      → 建议：${c.fix}`);
+    }
+    console.log(`\n总结：${fails} 错误，${warns} 警告，${checks.length - fails - warns} 正常`);
+  }
+  return fails > 0 ? 1 : 0;
+}
+
 if (cmd === "--help" || cmd === "-h" || cmd === "help") {
   printHelp();
   process.exit(0);
@@ -244,6 +401,8 @@ if (cmd === "install") {
   code = await runScript("lib/node/probe-agents.mjs", rest);
 } else if (cmd === "status") {
   code = await cmdStatus();
+} else if (cmd === "doctor") {
+  code = await cmdDoctor();
 } else if (cmd === "tailnet") {
   code = await cmdTailnet();
 } else {
